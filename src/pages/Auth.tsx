@@ -15,7 +15,7 @@ import {
   PasswordResetRequestSchema,
   sanitizeText,
 } from "@/lib/validation/schemas";
-import { supabase } from "@/integrations/supabase/client";
+import { authClient } from "@/lib/authClient";
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
@@ -106,7 +106,7 @@ const Auth = () => {
 
       if (!result.success) {
         const newErrors: Record<string, string> = {};
-        for (const err of result.error.errors) {
+        for (const err of result.error.issues) {
           const field = err.path[0]?.toString() || "form";
           newErrors[field] = err.message;
         }
@@ -121,7 +121,7 @@ const Auth = () => {
 
       if (!result.success) {
         const newErrors: Record<string, string> = {};
-        for (const err of result.error.errors) {
+        for (const err of result.error.issues) {
           const field = err.path[0]?.toString() || "form";
           newErrors[field] = err.message;
         }
@@ -134,7 +134,7 @@ const Auth = () => {
       });
 
       if (!result.success) {
-        setErrors({ email: result.error.errors[0]?.message || "Invalid email" });
+        setErrors({ email: result.error.issues[0]?.message || "Invalid email" });
         return false;
       }
     }
@@ -149,7 +149,8 @@ const Auth = () => {
     setIsLoading(true);
     try {
       const redirectTo = `${window.location.origin}/auth/callback?type=recovery`;
-      await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      await authClient.requestPasswordReset({
+        email: email.trim().toLowerCase(),
         redirectTo,
       });
 
@@ -198,7 +199,8 @@ const Auth = () => {
         const { data, error } = await signUp(normalizedEmail, password, sanitized || undefined);
 
         if (error) {
-          if (error.message.toLowerCase().includes("already registered")) {
+          const msgLower = error.message.toLowerCase();
+          if (msgLower.includes("already registered") || msgLower.includes("already exists")) {
             toast({
               title: "Account exists",
               description: "This email is already registered. Please sign in instead.",

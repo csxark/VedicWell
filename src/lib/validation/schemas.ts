@@ -117,7 +117,7 @@ export function isJunkName(name: string): boolean {
 // ─── 5. Core Atomic Schemas ───────────────────────────────────────────────────
 
 export const EmailSchema = z
-  .string({ required_error: "Email is required" })
+  .string({ error: (iss) => (iss.input === undefined ? "Email is required" : undefined) })
   .trim()
   .toLowerCase()
   .max(254, "Email must not exceed 254 characters")
@@ -127,7 +127,7 @@ export const EmailSchema = z
   });
 
 export const PasswordSchema = z
-  .string({ required_error: "Password is required" })
+  .string({ error: (iss) => (iss.input === undefined ? "Password is required" : undefined) })
   .min(8, "Password must be at least 8 characters long")
   .refine(
     (val) => new TextEncoder().encode(val).length <= 72,
@@ -139,7 +139,7 @@ export const PasswordSchema = z
   );
 
 export const NameSchema = z
-  .string({ required_error: "Full name is required" })
+  .string({ error: (iss) => (iss.input === undefined ? "Full name is required" : undefined) })
   .trim()
   .min(2, "Full name must be at least 2 characters long")
   .max(60, "Full name must not exceed 60 characters")
@@ -178,47 +178,47 @@ export const DateOfBirthSchema = (minAgeYears = 5, maxAgeYears = 120) =>
 // ─── 6. Assessment Enums & Schema (11 Fixed Options) ──────────────────────────
 
 export const BodyFrameEnum = z.enum(["Thin and Lean", "Medium", "Well Built"], {
-  errorMap: () => ({ message: "bodyFrame must be 'Thin and Lean', 'Medium', or 'Well Built'" }),
+  error: () => "bodyFrame must be 'Thin and Lean', 'Medium', or 'Well Built'",
 });
 
 export const PaceOfWorkEnum = z.enum(["Fast", "Medium", "Slow"], {
-  errorMap: () => ({ message: "paceOfWork must be 'Fast', 'Medium', or 'Slow'" }),
+  error: () => "paceOfWork must be 'Fast', 'Medium', or 'Slow'",
 });
 
 export const BodyEnergyEnum = z.enum(["Low", "Medium", "High"], {
-  errorMap: () => ({ message: "bodyEnergy must be 'Low', 'Medium', or 'High'" }),
+  error: () => "bodyEnergy must be 'Low', 'Medium', or 'High'",
 });
 
 export const HungerPatternEnum = z.enum(["Skips Meals", "Irregular", "Regular"], {
-  errorMap: () => ({ message: "hungerPattern must be 'Skips Meals', 'Irregular', or 'Regular'" }),
+  error: () => "hungerPattern must be 'Skips Meals', 'Irregular', or 'Regular'",
 });
 
 export const HairTypeEnum = z.enum(["Dry", "Normal", "Greasy"], {
-  errorMap: () => ({ message: "hairType must be 'Dry', 'Normal', or 'Greasy'" }),
+  error: () => "hairType must be 'Dry', 'Normal', or 'Greasy'",
 });
 
 export const SleepPatternEnum = z.enum(["Light Sleeper", "Normal", "Sleepy"], {
-  errorMap: () => ({ message: "sleepPattern must be 'Light Sleeper', 'Normal', or 'Sleepy'" }),
+  error: () => "sleepPattern must be 'Light Sleeper', 'Normal', or 'Sleepy'",
 });
 
 export const MentalActivityEnum = z.enum(["Restless", "Stable", "Active"], {
-  errorMap: () => ({ message: "mentalActivity must be 'Restless', 'Stable', or 'Active'" }),
+  error: () => "mentalActivity must be 'Restless', 'Stable', or 'Active'",
 });
 
 export const VoiceQualityEnum = z.enum(["Deep", "Rough", "Fast"], {
-  errorMap: () => ({ message: "voiceQuality must be 'Deep', 'Rough', or 'Fast'" }),
+  error: () => "voiceQuality must be 'Deep', 'Rough', or 'Fast'",
 });
 
 export const JointStructureEnum = z.enum(["Light", "Medium", "Heavy"], {
-  errorMap: () => ({ message: "jointStructure must be 'Light', 'Medium', or 'Heavy'" }),
+  error: () => "jointStructure must be 'Light', 'Medium', or 'Heavy'",
 });
 
 export const SkinTypeEnum = z.enum(["Dry", "Rough", "Soft", "Oily"], {
-  errorMap: () => ({ message: "skinType must be 'Dry', 'Rough', 'Soft', or 'Oily'" }),
+  error: () => "skinType must be 'Dry', 'Rough', 'Soft', or 'Oily'",
 });
 
 export const BodyOdorEnum = z.enum(["Mild", "Moderate", "Strong"], {
-  errorMap: () => ({ message: "bodyOdor must be 'Mild', 'Moderate', or 'Strong'" }),
+  error: () => "bodyOdor must be 'Mild', 'Moderate', or 'Strong'",
 });
 
 export const AssessmentAnswersSchema = z
@@ -253,7 +253,7 @@ export const SignInFormSchema = z
   .object({
     email: EmailSchema,
     password: z
-      .string({ required_error: "Password is required" })
+      .string({ error: (iss) => (iss.input === undefined ? "Password is required" : undefined) })
       .min(1, "Password cannot be empty")
       .max(72, "Password exceeds maximum length"),
   })
@@ -282,13 +282,13 @@ export const ProfileUpdateSchema = z
   .strict();
 
 export const DoshaTypeEnum = z.enum(["vata", "pitta", "kapha", "Unknown", "tridosha"], {
-  errorMap: () => ({ message: "doshaType must be 'vata', 'pitta', 'kapha', 'tridosha', or 'Unknown'" }),
+  error: () => "doshaType must be 'vata', 'pitta', 'kapha', 'tridosha', or 'Unknown'",
 });
 
 export const SymptomCheckerInputSchema = z
   .object({
     symptoms: z
-      .string({ required_error: "Please describe your symptoms" })
+      .string({ error: (iss) => (iss.input === undefined ? "Please describe your symptoms" : undefined) })
       .trim()
       .min(3, "Symptoms description must be at least 3 characters long")
       .max(2000, "Symptoms description cannot exceed 2000 characters")

@@ -3,7 +3,7 @@
  *
  * Transplanted from the Dosha-Predictor feature project.
  * Question values MUST match the backend ENCODING_MAPS keys exactly
- * so the Railway XGBoost model receives correct one-hot encoded input.
+ * so the FastAPI XGBoost model receives correct one-hot encoded input.
  */
 
 export type Dosha = "Vata" | "Pitta" | "Kapha";

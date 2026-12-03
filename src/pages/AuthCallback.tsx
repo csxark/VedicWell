@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { LotusIcon } from "@/components/icons/SacredIcons";
-import { supabase } from "@/integrations/supabase/client";
+import { authClient } from "@/lib/authClient";
+import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,8 +14,10 @@ import { useToast } from "@/hooks/use-toast";
 export default function AuthCallback() {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { refreshSession } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<"verifying" | "success" | "error" | "recovery">("verifying");
+  const [resetToken, setResetToken] = useState<string | null>(null);
 
   // State for password recovery
   const [newPassword, setNewPassword] = useState("");
@@ -25,8 +28,7 @@ export default function AuthCallback() {
 
   useEffect(() => {
     let isMounted = true;
-    let subscription: { unsubscribe: () => void } | null = null;
-    let timeout: ReturnType<typeof setTimeout> | null = null;
+    let redirectTimer: ReturnType<typeof setTimeout> | null = null;
 
     const handleAuth = async () => {
       try {
@@ -43,22 +45,24 @@ export default function AuthCallback() {
           return;
         }
 
+        const token = params.get("token");
         const type = params.get("type");
-        if (type === "recovery") {
+        if (type === "recovery" || token) {
           if (isMounted) {
+            setResetToken(token);
             setStatus("recovery");
           }
           return;
         }
 
-        // Check if there is already an active session
-        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        const { data: sessionData, error: sessionError } = await authClient.getSession();
         if (sessionError) throw sessionError;
 
-        if (session) {
+        if (sessionData?.user) {
+          await refreshSession();
           if (isMounted) {
             setStatus("success");
-            setTimeout(() => {
+            redirectTimer = setTimeout(() => {
               if (isMounted) {
                 navigate("/dashboard", { replace: true });
               }
@@ -67,38 +71,9 @@ export default function AuthCallback() {
           return;
         }
 
-        if (!isMounted) return;
-
-        // Listen for auth state change from token exchange
-        const { data } = supabase.auth.onAuthStateChange((event, session) => {
-          if (event === "PASSWORD_RECOVERY") {
-            if (isMounted) setStatus("recovery");
-            return;
-          }
-
-          if (session && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION")) {
-            if (isMounted) {
-              setStatus("success");
-              setTimeout(() => {
-                if (isMounted) {
-                  navigate("/dashboard", { replace: true });
-                }
-              }, 600);
-            }
-          }
-        });
-        subscription = data.subscription;
-
-        // Safety timeout
-        timeout = setTimeout(async () => {
-          const { data: sessionData } = await supabase.auth.getSession();
-          if (!isMounted) return;
-          if (sessionData.session) {
-            navigate("/dashboard", { replace: true });
-          } else {
-            navigate("/auth", { replace: true });
-          }
-        }, 4000);
+        if (isMounted) {
+          navigate("/auth", { replace: true });
+        }
       } catch (err) {
         console.error("Auth callback error:", err);
         if (isMounted) {
@@ -112,8 +87,7 @@ export default function AuthCallback() {
 
     return () => {
       isMounted = false;
-      if (subscription) subscription.unsubscribe();
-      if (timeout) clearTimeout(timeout);
+      if (redirectTimer) clearTimeout(redirectTimer);
     };
   }, [navigate]);
 
@@ -121,14 +95,18 @@ export default function AuthCallback() {
     e.preventDefault();
     setPasswordErrors({});
 
+    if (newPassword !== confirmPassword) {
+      setPasswordErrors({ confirmPassword: "Passwords do not match" });
+      return;
+    }
+
     const validation = PasswordUpdateSchema.safeParse({
       password: newPassword,
-      confirmPassword,
     });
 
     if (!validation.success) {
       const errs: Record<string, string> = {};
-      for (const err of validation.error.errors) {
+      for (const err of validation.error.issues) {
         const field = err.path[0]?.toString() || "form";
         errs[field] = err.message;
       }
@@ -136,23 +114,33 @@ export default function AuthCallback() {
       return;
     }
 
+    if (!resetToken) {
+      toast({
+        title: "Missing reset token",
+        description: "Please use the password reset link sent to your email.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsUpdating(true);
     try {
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
+      const { error: resetErr } = await authClient.resetPassword({
+        newPassword,
+        token: resetToken,
       });
 
-      if (error) {
-        throw error;
+      if (resetErr) {
+        throw new Error(resetErr.message || "Failed to update password");
       }
 
       toast({
         title: "Password updated successfully",
-        description: "Your password has been changed. Taking you to your dashboard...",
+        description: "Your password has been changed. Please sign in with your new password.",
       });
 
       setTimeout(() => {
-        navigate("/dashboard", { replace: true });
+        navigate("/auth", { replace: true });
       }, 800);
     } catch (err) {
       toast({

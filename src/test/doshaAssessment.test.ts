@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import {
   QUESTIONS,
   DOSHA_META,
@@ -9,6 +9,9 @@ import {
 import { predictDosha, checkHealth } from "../lib/doshaApi";
 
 describe("Dosha Assessment Integration", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   it("should have exactly 11 questions matching the ML model schema", () => {
     expect(QUESTIONS).toHaveLength(11);
 
@@ -103,6 +106,7 @@ describe("Dosha Assessment Integration", () => {
   });
 
   it("should fall back gracefully to local scoring when API is not configured", async () => {
+    vi.stubEnv("VITE_DOSHA_API_URL", "");
     const testAnswers: AssessmentAnswers = {
       bodyFrame: "Medium",
       paceOfWork: "Medium",
@@ -124,6 +128,7 @@ describe("Dosha Assessment Integration", () => {
   });
 
   it("should report checkHealth as false when API is not configured", async () => {
+    vi.stubEnv("VITE_DOSHA_API_URL", "");
     const health = await checkHealth();
     expect(health.ok).toBe(false);
   });
@@ -151,6 +156,7 @@ describe("Dosha Assessment Integration", () => {
   });
 
   it("should handle predictDosha with optional token parameter gracefully", async () => {
+    vi.stubEnv("VITE_DOSHA_API_URL", "");
     const testAnswers: AssessmentAnswers = {
       bodyFrame: "Thin and Lean",
       paceOfWork: "Fast",

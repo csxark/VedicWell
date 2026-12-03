@@ -1,153 +1,124 @@
-# Deployment, Testing, and Operations Guide
-## Railway FastAPI ML Service + Supabase Persistence + Guest-to-User Synchronization
+# Deployment & End-to-End Testing Guide
+
+## Neon-Native Stack: React + Vite + `@neon/auth` + Render FastAPI + Neon PostgreSQL
 
 ---
 
-## 1. System Architecture Overview
+## 1. Architecture Summary
 
 ```
-                               ┌────────────────────────────────┐
-                               │   Railway Cloud (FastAPI ML)   │
-                               │                                │
-                               │   • POST /predict (XGBoost)    │
-                               │   • GET  /health (Cold-start)  │
-                               │   • GET  /current-dosha        │
-                               │   • GET  /recommendations      │
-                               └──────────────┬─────────────────┘
-                                              ▲
-                                              │ HTTPS (REST / JWT)
-                                              ▼
-┌─────────────────────────────────┐   Direct SDK    ┌───────────────────────────────────┐
-│     Client Browser (React 18)   │ ─────────────── │         Supabase Cloud            │
-│                                 │                 │                                   │
-│  • Guest localStorage cache     │                 │  • public.profiles                │
-│  • Token auth header injection  │                 │  • public.dosha_assessments       │
-│  • Automatic claim on login     │                 │  • claim_guest_assessment() RPC   │
-│  • Cold-start retry logic       │                 │  • symptom-checker Edge Function  │
-└─────────────────────────────────┘                 └───────────────────────────────────┘
-```
-
----
-
-## 2. Railway Deployment Instructions
-
-### 2.1 Railway Project Setup
-1. Log in to [Railway](https://railway.app).
-2. Create a **New Project** and select **Deploy from GitHub repo**.
-3. Select this repository: `csxark/pbl_project`.
-4. In Railway project settings, set:
-   - **Root Directory**: `backend`
-   - **Build Command**: Leave default (Railway detects `requirements.txt`)
-   - **Start Command**: Managed by `backend/Procfile` (`web: uvicorn main:app --host 0.0.0.0 --port $PORT`)
-
-### 2.2 Backend Environment Variables
-Configure the following in the Railway dashboard under **Variables**:
-
-| Variable | Required | Description | Example |
-|----------|----------|-------------|---------|
-| `PORT` | Auto | Assigned automatically by Railway | `8000` |
-| `MODEL_PATH` | No | Path relative to backend root | `dosha_model.pkl` |
-| `ALLOWED_ORIGINS` | Recommended | Comma-separated allowed frontend origins | `https://your-frontend.vercel.app,http://localhost:8080` |
-| `SUPABASE_URL` | Yes | Required for `/current-dosha` & `/recommendations` | `https://xyzcompany.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Service key to fetch assessments server-to-server | `eyJh...` |
-
-### 2.3 Railway Health Check
-Under **Settings** → **Healthcheck**:
-- **Healthcheck Path**: `/health`
-- **Healthcheck Timeout**: `100` seconds (allows lazy XGBoost model loading on cold boot)
-
-### 2.4 Railway Public URL
-Under **Settings** → **Networking**:
-- Click **Generate Domain**.
-- Copy the generated domain (e.g., `https://dosha-ml-production.up.railway.app`).
-- Set this URL as `VITE_DOSHA_API_URL` in your frontend environment.
-
----
-
-## 3. Supabase Database Configuration
-
-### 3.1 Applying Migrations
-Apply the migrations in order:
-
-1. **Migration 1**: `supabase/migrations/20260206082125_971115c2.sql`
-   - Sets up initial tables (`profiles`, `dosha_assessments`, `symptom_history`, `user_engagement`) and basic RLS.
-2. **Migration 2**: `supabase/migrations/20260915160000_add_ml_prediction_columns.sql`
-   - Adds ML prediction columns: `confidence`, `secondary_dosha`, `secondary_confidence`, `key_traits`, `prediction_source`.
-3. **Migration 3**: `supabase/migrations/20261015000000_guest_assessment_support.sql`
-   - Relaxes `user_id` to nullable.
-   - Adds `guest_session_id`, `claimed_at`, and `original_guest_session_id`.
-   - Creates anon RLS policies for guest assessments.
-   - Installs the secure `claim_guest_assessment()` `SECURITY DEFINER` function.
-
-### 3.2 Executing via Supabase CLI or SQL Editor
-```bash
-# If using Supabase CLI
-supabase db push
-
-# Or execute SQL directly in Supabase Dashboard SQL Editor:
-# Copy contents of supabase/migrations/20261015000000_guest_assessment_support.sql
-```
-
-### 3.3 Supabase Edge Functions Secrets
-For the AI Symptom Checker:
-```bash
-supabase secrets set LOVABLE_API_KEY="your-api-key"
+┌─────────────────────────────────┐               ┌──────────────────────────────────┐
+│   Client Browser (React 18)     │ ── Auth ────► │   Neon Managed Better Auth       │
+│   @neon/auth + Vite SPA         │               │   (neon_auth schema + JWKS)      │
+└────────────────┬────────────────┘               └────────────────┬─────────────────┘
+                 │                                                 │ Public JWKS (EdDSA)
+                 │ REST + Bearer Neon JWT                          ▼
+                 └───────────────────────────────►┌──────────────────────────────────┐
+                                                  │      Render FastAPI Backend      │
+                                                  │  • verify_neon_jwt (PyJWKClient) │
+                                                  │  • XGBoost model + SSE AI Proxy  │
+                                                  │  • asyncpg pooled + RLS scoping  │
+                                                  └────────────────┬─────────────────┘
+                                                                   │
+                                                                   ▼
+                                                  ┌──────────────────────────────────┐
+                                                  │       Neon PostgreSQL 18         │
+                                                  │   PgBouncer Pooled + Unpooled    │
+                                                  └──────────────────────────────────┘
 ```
 
 ---
 
-## 4. Frontend Configuration and Build
+## 2. Neon Project Provisioning
 
-### 4.1 Frontend Environment Variables (`.env`)
-Create or verify `.env` in the project root:
+1. Link and provision PostgreSQL + Managed Better Auth with the Neon CLI:
+   ```bash
+   neon init -y --org-id <org-id> --project-id <project-id> --branch production --services postgres,auth
+   neon deploy
+   ```
+2. Ensure `.env` (or your hosting provider environment) defines `VITE_NEON_AUTH_URL` equal to `NEON_AUTH_BASE_URL` for the target Neon branch.
+3. Run schema migrations against the unpooled direct connection (`DATABASE_URL_UNPOOLED` or `DATABASE_URL_DIRECT`):
+   ```bash
+   cd backend
+   .venv/Scripts/python.exe db_migrator.py --migrate
+   ```
+
+---
+
+## 3. Render FastAPI Backend Deployment (`render.yaml`)
+
+Deploy via the root [`render.yaml`](../render.yaml) Blueprint (service name `vedic-dosha-ml-api`, `rootDir: backend`):
+
+- **Runtime**: Python (`PYTHON_VERSION=3.12.8`)
+- **Build Command**: `pip install -r requirements.txt`
+- **Start Command**: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+- **Health Check Path**: `/health`
+- **Model Artifact**: `backend/dosha_model.pkl` is tracked in Git and loaded on startup via `MODEL_PATH=dosha_model.pkl` (resolved relative to `backend/` regardless of working directory). If moving the `.pkl` outside Git later, account for Render's ephemeral filesystem using a Render Persistent Disk or remote download at startup.
+
+Set these secret/environment variables in the **Render Dashboard -> Environment** (never expose database URLs or secrets with `VITE_` prefix):
+
+| Variable | Required | Description |
+|---|---|---|
+| `DATABASE_URL` | Yes | Neon **Pooled** PgBouncer connection string (`?sslmode=require`) |
+| `DATABASE_URL_DIRECT` | Yes | Neon **Direct / Unpooled** connection string for migrations |
+| `NEON_AUTH_BASE_URL` | Yes | Neon Auth base URL (`https://<endpoint>.neonauth.<region>.aws.neon.tech/neondb/auth`) |
+| `NEON_AUTH_JWKS_URL` | Yes | JWKS URL (`${NEON_AUTH_BASE_URL}/.well-known/jwks.json`) |
+| `ALLOWED_ORIGINS` | Yes | Comma-separated allowed frontend origins |
+| `ADMIN_SECRET` | Yes | Shared secret protecting `/db-status` and `/run-migrations` |
+| `LOVABLE_API_KEY` | Yes (for AI Symptom Checker) | AI Gateway API key for `POST /symptom-checker` SSE streaming |
+| `PYTHON_VERSION` | Recommended | `3.12.8` (set in `render.yaml`) |
+| `REQUIRE_EMAIL_VERIFICATION` | No | `false` (default) or `true` to require verified `emailVerified` JWT claim |
+| `SYMPTOM_CHECKER_REQUIRE_AUTH` | No | `false` (default) or `true` to mandate Bearer JWT on `/symptom-checker` |
+| `MODEL_PATH` | No | Defaults to `dosha_model.pkl` |
+
+Verify deployment:
+- `GET https://vedic-dosha-ml-api.onrender.com/health` -> `status: "ok"`, `model_loaded: true`, `inference_ready: true`, `database_configured: true`, `auth_configured: true`.
+- `GET https://vedic-dosha-ml-api.onrender.com/db-status` with header `X-Admin-Secret: <ADMIN_SECRET>` -> `all_ready: true`.
+
+---
+
+## 4. Frontend Environment Variables (Vercel / Netlify / Vite)
 
 ```env
-# Supabase project URL
-VITE_SUPABASE_URL=https://your-project-id.supabase.co
-
-# Supabase publishable anon key
-VITE_SUPABASE_PUBLISHABLE_KEY=eyJhbGciOi...
-
-# Railway FastAPI deployed public endpoint
-VITE_DOSHA_API_URL=https://dosha-ml-production.up.railway.app
-```
-
-### 4.2 Building for Production
-```bash
-# Typecheck
-npx tsc --noEmit
-
-# Production bundle
-npm run build
-
-# Preview build locally
-npm run preview
+VITE_NEON_AUTH_URL=https://<endpoint>.neonauth.<region>.aws.neon.tech/neondb/auth
+VITE_DOSHA_API_URL=https://vedic-dosha-ml-api.onrender.com
+VITE_REQUIRE_EMAIL_VERIFICATION=false
 ```
 
 ---
 
-## 5. Verification Matrix and Test Suites
+## 5. Automated Test & Verification Commands
 
-### 5.1 Automated Frontend Tests (Vitest)
-Run all frontend unit tests (30 tests covering heuristic scoring, schema, and guest cache):
+### Frontend Typecheck, Tests & Production Build
+
 ```bash
+npx tsc --noEmit
 npm test
+npm run build
 ```
 
-### 5.2 Automated Backend Tests (Pytest)
-Run all backend FastAPI unit and integration tests (11 tests):
+### Backend Unit Tests
+
 ```bash
 cd backend
-pytest test_main.py -v
+.venv/Scripts/python.exe -m pytest test_main.py -v
 ```
 
-### 5.3 Manual End-to-End Verification Checklist
+### Database Migration & Schema Verification
 
-| Scenario | Steps to Execute | Expected Behavior |
-|----------|------------------|-------------------|
-| **Cold Start Wakeup** | Load `/assessment` in browser | `wakeBackend()` calls `/health` with retries. Spinner displays gracefully. |
-| **Authenticated Assessment** | Log in, complete all 11 questions | XGBoost endpoint returns prediction; saved directly to Supabase; dashboard immediately reflects new dominant dosha. |
-| **Guest Assessment** | Open Incognito window, take assessment without logging in | Full result card displays with primary/secondary dosha and percentages; localStorage caches result with random `guestSessionId`. |
-| **Guest-to-User Claim (Sign Up)** | From guest results page, click "Sign Up to Unlock", create account | Friendly banner shows "Assessment Ready to Sync"; on registration/email confirmation, assessment is claimed to account; dashboard loads claimed dosha. |
-| **Guest-to-User Claim (Sign In)** | Take guest assessment, sign into existing account | Existing account claims the new assessment; profile is refreshed without data loss. |
-| **Backend Fallback Mode** | Stop Railway or provide bad URL | Frontend detects timeout/failure, scores locally using rule-based algorithm, notifies user, and saves result without crashing. |
+```bash
+cd backend
+.venv/Scripts/python.exe db_migrator.py --check
+```
+
+---
+
+## 6. End-to-End Verification Checklist
+
+| Flow | Steps | Expected Result |
+|---|---|---|
+| **Guest Assessment & Claim** | Complete all 11 questions while logged out -> submit -> Sign Up via Neon Auth -> Dashboard loads | `POST /predict` classifies dosha; `POST /assessments/guest` stores guest row; signup issues Neon JWT; `POST /assessments/claim` transfers ownership to `app_user_id`; `localStorage` guest cache cleared |
+| **Auth Sign-In / Sign-Out / Reload** | Sign out, enter wrong password, enter right password, reload browser | Wrong password rejected; valid login restores session via Neon Auth cookie & `/get-session` JWT; sign-out clears session |
+| **Profile Auto-Provision & Update** | Visit `/profile`, edit full name, save | `GET /profile` auto-provisions row via identity mapping; `PUT /profile` persists update in Neon PostgreSQL |
+| **Symptom Checker & History** | Submit symptoms on `/symptom-checker` | `POST /symptom-checker` streams SSE guidance; logged-in users save and read back via `POST/GET /symptom-history` |
+| **Cross-User Isolation** | Sign in as second user | Only second user's assessments, profile, and symptom history are accessible (`app.current_user_id` transaction-scoped RLS) |

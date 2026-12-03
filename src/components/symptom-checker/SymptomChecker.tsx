@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { LotusIcon } from "@/components/icons/SacredIcons";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { getDoshaApiBaseUrl, saveSymptomHistoryApi } from "@/lib/doshaApi";
 import ReactMarkdown from "react-markdown";
 import { SymptomCheckerInputSchema, sanitizeText } from "@/lib/validation/schemas";
 
@@ -36,7 +36,7 @@ export function SymptomChecker() {
   const [isLoading, setIsLoading] = useState(false);
   const [showResults, setShowResults] = useState(false);
   const { toast } = useToast();
-  const { user, profile } = useAuth();
+  const { user, session, profile, getAccessToken } = useAuth();
 
   // Auto-set dosha from profile if available
   useState(() => {
@@ -57,11 +57,21 @@ export function SymptomChecker() {
     });
 
     if (!validation.success) {
-      const errMsg = validation.error.errors[0]?.message || "Invalid input";
+      const errMsg = validation.error.issues[0]?.message || "Invalid input";
       setValidationError(errMsg);
       toast({
         title: "Validation error",
         description: errMsg,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const apiBase = getDoshaApiBaseUrl();
+    if (!apiBase) {
+      toast({
+        title: "Backend API not configured",
+        description: "Set VITE_DOSHA_API_URL to use the AI Symptom Checker.",
         variant: "destructive",
       });
       return;
@@ -72,25 +82,30 @@ export function SymptomChecker() {
     setShowResults(true);
 
     try {
-      const resp = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/symptom-checker`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-          },
-          body: JSON.stringify({
-            symptoms: sanitizedSymptoms,
-            doshaType: validation.data.doshaType,
-            additionalContext: sanitizedContext,
-          }),
-        }
-      );
+      const activeToken = user
+        ? (await getAccessToken()) ?? session?.access_token ?? null
+        : null;
+
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (activeToken) {
+        headers["Authorization"] = `Bearer ${activeToken}`;
+      }
+
+      const resp = await fetch(`${apiBase}/symptom-checker`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          symptoms: sanitizedSymptoms,
+          doshaType: validation.data.doshaType,
+          additionalContext: sanitizedContext,
+        }),
+      });
 
       if (!resp.ok) {
-        const error = await resp.json();
-        throw new Error(error.error || "Failed to get recommendations");
+        const error = await resp.json().catch(() => ({}));
+        throw new Error(error.detail || error.error || "Failed to get recommendations");
       }
 
       if (!resp.body) {
@@ -134,18 +149,23 @@ export function SymptomChecker() {
         }
       }
 
-      // Save to history if user is logged in
+      // Save to history via FastAPI -> Neon if user is logged in
       if (user && fullResponse) {
-        const { error: insertError } = await supabase.from("symptom_history").insert({
-          user_id: user.id,
-          symptoms,
-          dosha_type: doshaType || null,
-          additional_context: additionalContext || null,
-          ai_response: fullResponse,
-        });
-
-        if (insertError) {
-          console.error("Failed to save symptom history:", insertError.message);
+        const tokenForSave = (await getAccessToken()) ?? session?.access_token;
+        if (tokenForSave) {
+          try {
+            await saveSymptomHistoryApi(tokenForSave, {
+              symptoms: sanitizedSymptoms,
+              doshaType: validation.data.doshaType || null,
+              additionalContext: sanitizedContext || null,
+              aiResponse: fullResponse,
+            });
+          } catch (insertError) {
+            console.error(
+              "Failed to save symptom history:",
+              insertError instanceof Error ? insertError.message : insertError
+            );
+          }
         }
       }
     } catch (error) {

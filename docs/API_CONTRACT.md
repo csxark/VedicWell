@@ -1,77 +1,59 @@
-# API Contract — Dosha Assessment Application
+# VedicWell — API Contract & System Interfaces
 
-## Service Architecture
+This document defines the exact request/response schemas and authentication requirements for the Neon-native VedicWell backend (`backend/main.py`) and Neon PostgreSQL persistence layer.
+
+## Architecture Overview
 
 ```
-Frontend (Vite/React)
-  ├── Railway FastAPI Service  (ML inference)
-  │     POST /predict
-  │     GET  /health
-  │     GET  /current-dosha
-  │     GET  /recommendations
-  └── Supabase
-        ├── Auth (signUp, signIn, signOut)
-        ├── Tables (profiles, dosha_assessments, symptom_history, user_engagement)
-        └── Edge Functions (symptom-checker)
-```
-
----
-
-## Railway FastAPI Endpoints
-
-Base URL: `VITE_DOSHA_API_URL` (e.g. `https://your-service.railway.app`)
-
----
-
-### GET /
-
-**Description**: Root info endpoint.
-
-**Auth**: None required.
-
-**Response 200**:
-```json
-{
-  "message": "Dosha Prediction AI API",
-  "version": "1.0.0"
-}
+React SPA (Vite + @neon/auth)
+  ├── Neon Managed Better Auth (VITE_NEON_AUTH_URL)
+  │     └── Issues short-lived EdDSA JWTs (`authClient.getSession().data.session.token` / `token()`)
+  └── Render FastAPI (`vedic-dosha-ml-api`, configured via `VITE_DOSHA_API_URL`)
+        ├── Public ML Inference: POST /predict
+        ├── Guest Persistence: POST /assessments/guest
+        ├── Authenticated Endpoints: verify_neon_jwt() -> PyJWKClient (NEON_AUTH_JWKS_URL)
+        │     -> resolve_or_link_user_identity() -> transaction-scoped RLS (`app.current_user_id`)
+        └── AI Symptom Streaming: POST /symptom-checker (SSE text/event-stream)
 ```
 
 ---
 
-### GET /health
+## FastAPI Endpoints
 
-**Description**: Service health check and model status.
+Base URL: `VITE_DOSHA_API_URL` (e.g., `https://vedic-dosha-ml-api.onrender.com` or `http://localhost:8000`)
 
-**Auth**: None required.
+Authentication Header for protected routes:
+`Authorization: Bearer <neon-auth-eddsa-jwt>`
 
-**Response 200**:
+---
+
+### 1. Health Check
+
+`GET /health`
+
+**Response (`200 OK`)**:
 ```json
 {
   "status": "ok",
   "model_loaded": true,
-  "feature_columns_loaded": true
+  "feature_columns_loaded": true,
+  "inference_ready": true,
+  "database_configured": true,
+  "auth_configured": true
 }
 ```
 
-**Response fields**:
-| Field | Type | Description |
-|-------|------|-------------|
-| `status` | string | Always `"ok"` when service is running |
-| `model_loaded` | boolean | Whether XGBoost model is in memory |
-| `feature_columns_loaded` | boolean | Whether feature columns are loaded |
-
 ---
 
-### POST /predict
+### 2. Predict Dosha (Public ML Endpoint)
 
-**Description**: Run XGBoost dosha prediction. Falls back to rule-based predictor if model fails to load.
+`POST /predict`
 
-**Auth**: Optional Bearer token (Supabase JWT). When provided, the endpoint returns the same prediction result (persistence is handled client-side in this architecture).
+Evaluates 11 constitutional intake fields using the XGBoost classifier (`dosha_model.pkl`) with deterministic rule-based fallback.
 
-**Request Content-Type**: `application/json`
+**Auth**: Optional (`None` required for guest assessments).
 
-**Request Body**:
+**Request Body** (`AssessmentInput`, extra fields forbidden):
 ```json
 {
   "bodyFrame": "Thin and Lean",
@@ -88,272 +70,114 @@ Base URL: `VITE_DOSHA_API_URL` (e.g. `https://your-service.railway.app`)
 }
 ```
 
-**Request field valid values**:
-
-| Field | Valid Values |
-|-------|-------------|
-| `bodyFrame` | `"Thin and Lean"`, `"Medium"`, `"Well Built"` |
-| `paceOfWork` | `"Fast"`, `"Medium"`, `"Slow"` |
-| `bodyEnergy` | `"Low"`, `"Medium"`, `"High"` |
-| `hungerPattern` | `"Skips Meals"`, `"Irregular"`, `"Regular"` |
-| `hairType` | `"Dry"`, `"Normal"`, `"Greasy"` |
-| `sleepPattern` | `"Light Sleeper"`, `"Normal"`, `"Sleepy"` |
-| `mentalActivity` | `"Restless"`, `"Stable"`, `"Active"` |
-| `voiceQuality` | `"Deep"`, `"Rough"`, `"Fast"` |
-| `jointStructure` | `"Light"`, `"Medium"`, `"Heavy"` |
-| `skinType` | `"Dry"`, `"Rough"`, `"Soft"`, `"Oily"` |
-| `bodyOdor` | `"Mild"`, `"Moderate"`, `"Strong"` |
-
-**Response 200**:
+**Response (`200 OK`)**:
 ```json
 {
   "primaryDosha": "Vata",
-  "confidence": 0.731,
+  "confidence": 0.87,
   "secondaryDosha": "Pitta",
-  "secondaryConfidence": 0.183,
+  "secondaryConfidence": 0.10,
   "keyTraits": [
-    "Fast Pace of Work",
-    "Light Sleep Pattern",
-    "Restless Mind",
-    "Lean Body Frame"
+    "Lean Body Frame",
+    "Fast Pace of Work"
   ]
-}
-```
-
-**Response fields**:
-| Field | Type | Description |
-|-------|------|-------------|
-| `primaryDosha` | `"Vata" \| "Pitta" \| "Kapha"` | Top-ranked dosha prediction |
-| `confidence` | float [0,1] | Model confidence for primary dosha |
-| `secondaryDosha` | `"Vata" \| "Pitta" \| "Kapha"` | Second-ranked dosha |
-| `secondaryConfidence` | float [0,1] | Model confidence for secondary dosha |
-| `keyTraits` | string[] | Up to 4 trait labels driving the primary prediction |
-
-**Response 422** (Unprocessable Entity — invalid field value):
-```json
-{
-  "detail": [
-    {
-      "loc": ["body", "bodyFrame"],
-      "msg": "field required",
-      "type": "value_error.missing"
-    }
-  ]
-}
-```
-
-**Response 500** (Model or server error):
-```json
-{
-  "detail": "Error message"
 }
 ```
 
 ---
 
-### GET /current-dosha
+### 3. Get Current Dosha
 
-**Description**: Returns the authenticated user's most recent assessment stored in Supabase. Requires a valid Supabase JWT.
+`GET /current-dosha`
 
-**Auth**: **Required** — `Authorization: Bearer <supabase-jwt>`
+**Auth**: **Required** — Neon Managed Better Auth JWT (`Authorization: Bearer <jwt>`).
 
-**Response 200**:
+**Response (`200 OK`)**:
 ```json
 {
   "userId": "uuid",
   "dominantDosha": "Vata",
-  "confidence": 0.731,
+  "confidence": 0.87,
   "secondaryDosha": "Pitta",
-  "secondaryConfidence": 0.183,
-  "vataScore": 9,
-  "pittaScore": 1,
+  "secondaryConfidence": 0.10,
+  "vataScore": 8,
+  "pittaScore": 2,
   "kaphaScore": 1,
-  "keyTraits": ["Fast Pace of Work", "Light Sleep Pattern"],
+  "keyTraits": ["Lean Body Frame"],
+  "status": "completed",
   "assessmentId": "uuid",
-  "assessedAt": "2026-10-15T01:19:45Z"
+  "assessedAt": "2026-12-03T12:00:00+00:00",
+  "updatedAt": "2026-12-03T12:00:00+00:00"
 }
 ```
-
-**Response 401** (Missing or invalid token):
-```json
-{"detail": "Authorization header required"}
-```
-
-**Response 404** (No assessment found for user):
-```json
-{"detail": "No assessment found"}
-```
+- `404 Not Found` if the user has no completed assessments.
+- `401 Unauthorized` if JWT is missing, invalid, expired, or fails issuer/audience validation.
 
 ---
 
-### GET /recommendations
+### 4. Get Personalized Recommendations
 
-**Description**: Returns personalized Ayurvedic recommendations for the authenticated user based on their most recent dosha assessment.
+`GET /recommendations`
 
-**Auth**: **Required** — `Authorization: Bearer <supabase-jwt>`
+**Auth**: **Required** — Neon Managed Better Auth JWT.
 
-**Response 200**:
-```json
-{
-  "dominantDosha": "Vata",
-  "secondaryDosha": "Pitta",
-  "tagline": "Air & Ether — Governs Movement, Communication & Change",
-  "element": "Air & Space",
-  "description": "...",
-  "dietGuidance": ["..."],
-  "lifestyleRituals": [
-    { "title": "...", "time": "6:00 AM", "description": "..." }
-  ],
-  "herbalSupport": [
-    { "herb": "Ashwagandha", "purpose": "..." }
-  ],
-  "yogaAndPranayama": ["..."],
-  "foodsToFavor": ["Sweet potatoes", "Ghee"],
-  "foodsToAvoid": ["Raw kale/salads", "Iced beverages"]
-}
-```
-
-**Response 401**: Missing/invalid token  
-**Response 404**: No assessment found for user
+**Response (`200 OK`)**:
+Returns `dominantDosha`, `secondaryDosha`, `dietGuidance`, `lifestyleRituals`, `herbalSupport`, `foodsToFavor`, `foodsToAvoid`, `dailySchedule`, `mindBodyPractices`.
 
 ---
 
-## Supabase Tables
+### 5. Profile Endpoints
 
-### dosha_assessments
-
-**Insert payload** (authenticated user):
-```json
-{
-  "user_id": "auth-user-uuid",
-  "dominant_dosha": "vata",
-  "vata_score": 9,
-  "pitta_score": 1,
-  "kapha_score": 1,
-  "answers": {
-    "bodyFrame": "Thin and Lean",
-    "paceOfWork": "Fast",
-    "..._ml_prediction": {
-      "dominantDosha": "vata",
-      "confidence": 0.731,
-      "secondaryDosha": "Pitta",
-      "secondaryConfidence": 0.183,
-      "keyTraits": ["..."],
-      "source": "api",
-      "persistedAt": "2026-10-15T01:19:45Z"
-    }
-  },
-  "confidence": 0.731,
-  "secondary_dosha": "pitta",
-  "secondary_confidence": 0.183,
-  "prediction_source": "api",
-  "key_traits": ["Fast Pace of Work", "Light Sleep Pattern"]
-}
-```
-
-**Insert payload** (guest — after Migration 3):
-```json
-{
-  "user_id": null,
-  "guest_session_id": "random-uuid-v4",
-  "dominant_dosha": "vata",
-  "vata_score": 9,
-  "pitta_score": 1,
-  "kapha_score": 1,
-  "answers": { "..." },
-  "confidence": 0.731,
-  "secondary_dosha": "pitta",
-  "secondary_confidence": 0.183,
-  "prediction_source": "api",
-  "key_traits": ["..."]
-}
-```
+- `GET /profile` (**Auth required**): Returns (or auto-provisions) the user's row in `public.profiles`.
+- `PUT /profile` (**Auth required**): Updates `fullName` / `avatarUrl` (`ProfileUpdateInput`) in `public.profiles`.
 
 ---
 
-## Supabase Edge Functions
+### 6. Assessment Persistence & Guest Claim
 
-### POST /functions/v1/symptom-checker
-
-**Description**: AI-powered Ayurvedic symptom analysis using streaming response.
-
-**Auth**: Anon key (unauthenticated users) or user JWT (saves to history).
-
-**Request headers**:
-```
-Authorization: Bearer <anon-key-or-user-jwt>
-Content-Type: application/json
-```
-
-**Request body**:
-```json
-{
-  "symptoms": "digestive issues, bloating after meals",
-  "doshaType": "vata",
-  "additionalContext": "stress at work, poor sleep"
-}
-```
-
-**Response**: `text/event-stream` (SSE) with OpenAI-compatible delta chunks.
-
-**Error responses**:
-- `400`: Missing/empty symptoms
-- `429`: Rate limit exceeded
-- `402`: AI quota exceeded
-- `500`: AI service not configured or server error
+- `POST /assessments` (**Auth required**, `SaveAssessmentInput`): Persists a completed user assessment and syncs dosha percentages + `assessment_completed = true` on `public.profiles`.
+- `POST /assessments/guest` (**Public**, `SaveGuestAssessmentInput`): Persists an unclaimed guest assessment tagged with `guestSessionId`. Returns `{"id": "<uuid>", "saved": true}`.
+- `POST /assessments/claim` (**Auth required**, `ClaimGuestAssessmentInput`): Atomically claims an unclaimed guest assessment via `public.claim_guest_assessment()` in Neon PostgreSQL, binds it to `app_user_id`, and syncs `public.profiles`.
+- `GET /assessments/latest` (**Auth required**): Returns `{"assessment": row | null}`.
+- `GET /assessments/history` (**Auth required**): Returns `{"assessments": [...]}`.
 
 ---
 
-## Guest Cache Schema (localStorage)
+### 7. Symptom History & AI Symptom Checker
 
-Key: `dosha_guest_cache`
-
-```json
-{
-  "version": 1,
-  "guestSessionId": "uuid-v4",
-  "assessmentId": "supabase-uuid-or-null",
-  "primaryDosha": "Vata",
-  "confidence": 0.731,
-  "secondaryDosha": "Pitta",
-  "secondaryConfidence": 0.183,
-  "keyTraits": ["..."],
-  "answers": {
-    "bodyFrame": "Thin and Lean",
-    "..."
-  },
-  "vataScore": 9,
-  "pittaScore": 1,
-  "kaphaScore": 1,
-  "timestamp": "2026-10-15T01:19:45Z",
-  "synced": false,
-  "pendingClaim": false
-}
-```
-
-**Fields**:
-| Field | Description |
-|-------|-------------|
-| `version` | Cache schema version for migration |
-| `guestSessionId` | Random UUID generated at assessment time for secure claiming |
-| `assessmentId` | Supabase UUID if persisted to DB, null if local-only |
-| `synced` | True after successful DB insert |
-| `pendingClaim` | True while a claim operation is in progress |
+- `GET /symptom-history` (**Auth required**): Returns `{"records": [...]}` for the authenticated user.
+- `POST /symptom-history` (**Auth required**, `SymptomHistoryCreateInput`): Sanitizes and saves symptom consultation logs.
+- `POST /symptom-checker` (**Optional or Required Bearer JWT** depending on `SYMPTOM_CHECKER_REQUIRE_AUTH`):
+  - If `Authorization` header is sent, validates Neon JWT via `verify_neon_jwt`.
+  - Streams personalized Ayurvedic Markdown responses (`text/event-stream`) using `LOVABLE_API_KEY` (or `AI_GATEWAY_API_KEY`).
+  - Returns `429` or `402` cleanly if upstream AI gateway rate-limits or quota-exhausts.
 
 ---
 
-## Error Handling Contract
+### 8. Admin Schema Verification & Migrations
 
-| Scenario | Frontend Behavior |
-|----------|-------------------|
-| Railway down / unreachable | Fall back to local scoring; show `"Based on Ayurvedic scoring heuristics"` label |
-| Supabase write failure | Show destructive toast; do not report success; cache result locally |
-| Expired session | Redirect to /auth with toast message |
-| Failed guest claim | Log warning; load existing profile data; do not clear cache yet |
-| Missing Railway URL | Always use local scoring; no error toast to user |
-| Model loading failure | Use rule-based fallback; prediction still returned |
-| Invalid assessment input | FastAPI returns 422; frontend shows error toast |
+Protected by `X-Admin-Secret` or `Authorization: Bearer <ADMIN_SECRET>` (`hmac.compare_digest` against `ADMIN_SECRET`):
+
+- `GET /db-status`: Verifies all 6 tables (`profiles`, `dosha_assessments`, `symptom_history`, `user_engagement`, `user_identity_mappings`, `legacy_supabase_accounts`) and 3 SQL functions in Neon PostgreSQL.
+- `POST /run-migrations`: Executes idempotent migrations `001`–`003` over direct unpooled PostgreSQL connection (`DATABASE_URL_UNPOOLED` / `DATABASE_URL_DIRECT`).
 
 ---
 
-*Generated: 2026-10-15*
+## Neon PostgreSQL Tables (`public` schema)
+
+| Table | Purpose | RLS Enforcement |
+|---|---|---|
+| `public.profiles` | User profile & current dosha percentages | `FORCE ROW LEVEL SECURITY` (`user_id = current_setting('app.current_user_id', true)::uuid`) |
+| `public.dosha_assessments` | Completed + guest constitutional assessments | `FORCE ROW LEVEL SECURITY` |
+| `public.symptom_history` | AI Symptom Checker consultation logs | `FORCE ROW LEVEL SECURITY` |
+| `public.user_engagement` | Streak & engagement metrics | `FORCE ROW LEVEL SECURITY` |
+| `public.user_identity_mappings` | Maps `neon_auth.user.id` -> `app_user_id` | `FORCE ROW LEVEL SECURITY` (`app.neon_auth_user_id`) |
+| `public.legacy_supabase_accounts` | Verified historical UUID directory (no secrets) | Restricted (`FORCE RLS`, accessed via `SECURITY DEFINER` function `resolve_or_link_user_identity`) |
+
+---
+
+## Guest Local Cache Lifecycle (`guestDoshaCache.ts`)
+
+1. Unauthenticated user submits Assessment -> `POST /predict` computes ML classification and `POST /assessments/guest` persists a guest row in Neon PostgreSQL; result + `assessmentId` + `guestSessionId` stored in `localStorage`.
+2. User signs up or signs in via `@neon/auth` -> `AuthContext` exchanges session for Neon JWT and triggers `POST /assessments/claim` (or falls back to `POST /assessments` if `assessmentId` wasn't saved).
+3. Once claimed, `clearGuestCache()` clears `localStorage` and refreshes `Dashboard` and `Profile`.

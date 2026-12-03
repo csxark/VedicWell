@@ -7,7 +7,6 @@ import { Footer } from "@/components/landing/Footer";
 import { LotusIcon, MandalaIcon } from "@/components/icons/SacredIcons";
 import { ChevronLeft, ChevronRight, Lock, Sparkles, Check, AlertCircle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import {
   QUESTIONS,
@@ -19,7 +18,7 @@ import {
   type Dosha,
 } from "@/lib/doshaAssessment";
 import { predictDosha } from "@/lib/doshaApi";
-import { saveAssessmentToSupabase, saveGuestAssessmentToSupabase } from "@/lib/doshaService";
+import { saveAssessment, saveGuestAssessment } from "@/lib/doshaService";
 import { writeGuestCache, markGuestCacheSynced } from "@/lib/guestDoshaCache";
 import { AssessmentAnswersSchema } from "@/lib/validation/schemas";
 
@@ -104,7 +103,7 @@ const Assessment = () => {
 
       // 2. Persist or cache depending on auth state
       if (user) {
-        // ── Authenticated: persist to Supabase ──────────────────────────────
+        // ── Authenticated: persist via FastAPI -> Neon PostgreSQL ─────────────
         const dominantDosha = result.primaryDosha.toLowerCase() as "vata" | "pitta" | "kapha";
 
         // If the backend already saved it via token, just notify and refresh
@@ -117,9 +116,10 @@ const Assessment = () => {
             await refreshProfile();
           }
         } else {
-          // Double-safety: persist directly to Supabase through doshaService
-          const { error: saveError } = await saveAssessmentToSupabase({
+          // Persist through FastAPI -> Neon PostgreSQL
+          const { error: saveError } = await saveAssessment({
             userId: user.id,
+            accessToken: session?.access_token,
             dominantDosha,
             vataScore: vataCount,
             pittaScore: pittaCount,
@@ -133,7 +133,7 @@ const Assessment = () => {
           });
 
           if (saveError) {
-            console.error("Failed to save assessment to Supabase:", saveError);
+            console.error("Failed to save assessment:", saveError);
             toast({
               title: "Assessment complete",
               description: "Could not save to your profile. Please check your connection.",
@@ -150,7 +150,7 @@ const Assessment = () => {
           }
         }
       } else {
-        // ── Guest: cache result in localStorage + attempt Supabase insert ──
+        // ── Guest: cache result in localStorage + persist via FastAPI -> Neon ──
         const cached = writeGuestCache({
           primaryDosha: result.primaryDosha,
           confidence: result.confidence,
@@ -163,9 +163,9 @@ const Assessment = () => {
           kaphaScore: kaphaCount,
         });
 
-        // Fire background persistence to Supabase (guest_session_id)
+        // Fire background persistence via FastAPI (guest_session_id)
         const guestDom = result.primaryDosha.toLowerCase() as "vata" | "pitta" | "kapha";
-        saveGuestAssessmentToSupabase({
+        saveGuestAssessment({
           guestSessionId: cached.guestSessionId,
           dominantDosha: guestDom,
           vataScore: vataCount,

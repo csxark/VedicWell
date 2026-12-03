@@ -219,7 +219,7 @@ function normalizeDosha(val: unknown): DoshaType | null {
 
 const Knowledge = () => {
   const [searchParams] = useSearchParams();
-  const { user, profile, loading: authLoading } = useAuth();
+  const { user, session, profile, loading: authLoading } = useAuth();
 
   // Assessment & Personalization State
   const [latestAssessment, setLatestAssessment] = useState<UserDoshaRecord | null>(null);
@@ -247,7 +247,7 @@ const Knowledge = () => {
     setGuestCache(readGuestCache());
 
     if (user?.id) {
-      fetchLatestUserDosha(user.id)
+      fetchLatestUserDosha(user.id, session?.access_token)
         .then((record) => {
           if (isCurrent) {
             setLatestAssessment(record);
@@ -269,7 +269,7 @@ const Knowledge = () => {
     return () => {
       isCurrent = false;
     };
-  }, [user?.id]);
+  }, [user?.id, session?.access_token]);
 
   // Derive User's Dominant & Secondary Dosha without hardcoding Pitta
   const userDoshaInfo = useMemo(() => {
