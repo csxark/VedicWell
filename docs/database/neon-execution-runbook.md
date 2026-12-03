@@ -1,112 +1,89 @@
-# VedicWell — Neon Migration Execution Runbook (Phases 1, 2, 3, 5, 7)
+# VedicWell — Neon Operations & Migration Runbook
 
-This runbook documents the exact commands and safety checks to execute once Neon and source Supabase database credentials are supplied.
-
----
-
-## Phase 1 — Neon Environment Setup
-
-1. In Neon Console, create/verify:
-   - Production branch: `main`
-   - Development/testing branch: `dev` (or `migration-testing`)
-   - PostgreSQL version matching source Supabase major version where practical.
-2. Obtain two connection strings per branch:
-   - `DATABASE_URL` = **Pooled** connection string (`-pooler` hostname, `?sslmode=require`)
-   - `DATABASE_URL_DIRECT` = **Direct** connection string (non-pooler hostname, `?sslmode=require`)
-3. Never place `DATABASE_URL` or `DATABASE_URL_DIRECT` in frontend `.env` (`VITE_*`) or commit secrets to Git.
+This runbook documents provisioning, database migrations, Railway deployment, and verification for the Neon-native VedicWell stack (`Neon PostgreSQL + Neon Managed Better Auth + Railway FastAPI`).
 
 ---
 
-## Phase 2 — Schema Migration (Run on Neon Dev Branch First)
+## 1. Neon Provisioning (`neon init` + `neon deploy`)
+
+```bash
+# Link project & configure PostgreSQL + Managed Better Auth
+neon init -y --org-id org-raspy-brook-56528327 --project-id super-union-64616704 --branch production --services postgres,auth
+
+# Deploy services & populate .env (DATABASE_URL, DATABASE_URL_UNPOOLED, NEON_AUTH_BASE_URL, NEON_AUTH_JWKS_URL)
+neon deploy
+```
+
+Ensure `.env` exposes the public Neon Auth base URL for Vite without any secrets:
+
+```env
+VITE_NEON_AUTH_URL=<value of NEON_AUTH_BASE_URL>
+VITE_DOSHA_API_URL=http://localhost:8000
+```
+
+---
+
+## 2. Schema Migrations (`backend/db_migrator.py`)
+
+Migrations (`001_neon_initial_schema.sql`, `003_user_identity_mapping.sql`, `002_neon_enforce_rls_force.sql`) run against the **direct / unpooled** connection string (`DATABASE_URL_UNPOOLED` or `DATABASE_URL_DIRECT`):
 
 ```bash
 cd backend
-export DATABASE_URL_DIRECT="postgresql://neondb_owner:...@ep-...aws.neon.tech/neondb?sslmode=require"
-python db_migrator.py --migrate
-python db_migrator.py --check
+.venv/Scripts/python.exe db_migrator.py --migrate
+.venv/Scripts/python.exe db_migrator.py --check
 ```
 
-Verify output shows `all_ready: True` for all 4 tables (`profiles`, `dosha_assessments`, `symptom_history`, `user_engagement`) and functions (`update_updated_at_column`, `claim_guest_assessment`).
+Expected `--check` output confirms `all_ready: True` across all 6 tables (`profiles`, `dosha_assessments`, `symptom_history`, `user_engagement`, `user_identity_mappings`, `legacy_supabase_accounts`) and 3 functions (`update_updated_at_column`, `claim_guest_assessment`, `resolve_or_link_user_identity`).
 
 ---
 
-## Phase 3 — Data Migration (Dev Branch First)
+## 3. Historical Data Import & Integrity Check (Optional Legacy Data Sync)
 
-### 3.1 Pre-Migration Source Backup & Baseline
-```bash
-# Full safety backup of Supabase public schema (schema + data)
-pg_dump "$SOURCE_SUPABASE_DIRECT_URL" \
-  --schema=public \
-  --format=custom \
-  --no-owner --no-acl \
-  --file=supabase_public_backup_$(date +%Y%m%d_%H%M%S).dump
+If importing historical rows from an archive dump before enforcing `FORCE ROW LEVEL SECURITY`:
 
-# Data-only custom dump of public schema tables
-pg_dump "$SOURCE_SUPABASE_DIRECT_URL" \
-  --data-only \
-  --schema=public \
-  --format=custom \
-  --no-owner --no-acl \
-  --file=supabase_public_data.dump
-```
-
-### 3.2 Restore Data into Neon Dev Branch
-*(Run before `002_neon_enforce_rls_force.sql`, or temporarily ensure `NO FORCE ROW LEVEL SECURITY` if restoring as owner.)*
-
-```bash
-pg_restore \
-  --dbname="$DATABASE_URL_DIRECT" \
-  --data-only \
-  --no-owner --no-acl \
-  --single-transaction \
-  supabase_public_data.dump
-
-# Enforce RLS even for table owner after data import
-psql "$DATABASE_URL_DIRECT" -f backend/migrations/002_neon_enforce_rls_force.sql
-```
-
-### 3.3 Anonymized Data Integrity Verification
-```bash
-SOURCE_DATABASE_URL="$SOURCE_SUPABASE_DIRECT_URL" \
-TARGET_DATABASE_URL="$DATABASE_URL_DIRECT" \
-python backend/verify_migration_integrity.py
-```
+1. Ensure `001_neon_initial_schema.sql` and `003_user_identity_mapping.sql` are applied.
+2. Restore archived public rows via `pg_restore --data-only --no-owner --no-acl --single-transaction`.
+3. Optionally populate `public.legacy_supabase_accounts` (`legacy_user_id`, `normalized_email`, `email_verified`) — **never** import passwords or tokens.
+4. Apply `backend/migrations/002_neon_enforce_rls_force.sql`.
+5. Run anonymized verification:
+   ```bash
+   SOURCE_DATABASE_URL="postgresql://..." TARGET_DATABASE_URL="postgresql://..." \
+     python backend/verify_migration_integrity.py
+   ```
 
 ---
 
-## Phase 4 & 5 — Railway & Frontend Configuration
+## 4. Railway FastAPI Production Variables
 
-1. In Railway **Backend Service → Variables**:
-   - `DATABASE_URL` = Neon **pooled** connection string
-   - `DATABASE_URL_DIRECT` = Neon **direct** connection string
-   - `SUPABASE_URL` = Existing Supabase project URL (kept for JWT verification via `/auth/v1/user`)
-   - `SUPABASE_SERVICE_ROLE_KEY` = Existing Supabase service role key (kept for `/auth/v1/user`)
-   - `ADMIN_SECRET` = Strong independent admin secret
-   - `ALLOWED_ORIGINS` = Production frontend origin(s)
-2. Verify existing `LOVABLE_API_KEY` (Supabase Edge Function secret), `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and `VITE_DOSHA_API_URL` remain properly configured.
+Configure under **Railway Service -> Variables**:
+
+- `DATABASE_URL`: Neon **pooled** PgBouncer connection string (`?sslmode=require`)
+- `DATABASE_URL_DIRECT` (or `DATABASE_URL_UNPOOLED`): Neon **direct** connection string
+- `NEON_AUTH_BASE_URL`: `https://<endpoint>.neonauth.<region>.aws.neon.tech/neondb/auth`
+- `NEON_AUTH_JWKS_URL`: `${NEON_AUTH_BASE_URL}/.well-known/jwks.json`
+- `ADMIN_SECRET`: Strong standalone secret protecting `/db-status` and `/run-migrations`
+- `LOVABLE_API_KEY`: AI Gateway API key for `POST /symptom-checker` SSE streaming
+- `ALLOWED_ORIGINS`: Production frontend origin(s)
+- `REQUIRE_EMAIL_VERIFICATION`: `false` (default) or `true`
+- `SYMPTOM_CHECKER_REQUIRE_AUTH`: `false` (default) or `true`
 
 ---
 
-## Phase 7 — Controlled Production Cutover Checklist (Requires Explicit Approval)
+## 5. Smoke Verification Checklist
 
-1. [ ] Create final pre-cutover Supabase `public` schema backup (`pg_dump`).
-2. [ ] Briefly pause/freeze writes or coordinate cutover window to prevent split-brain writes.
-3. [ ] Run `backend/migrations/001_neon_initial_schema.sql` on Neon `main` branch.
-4. [ ] Restore final `supabase_public_data.dump` into Neon `main` branch via `DATABASE_URL_DIRECT`.
-5. [ ] Apply `backend/migrations/002_neon_enforce_rls_force.sql` on Neon `main` branch.
-6. [ ] Run `verify_migration_integrity.py` against Neon `main` and confirm exit code `0`.
-7. [ ] Update Railway production `DATABASE_URL` and `DATABASE_URL_DIRECT` to Neon `main`, deploy FastAPI + Frontend.
-8. [ ] Run production smoke tests:
-   - `GET /health` (`database_configured: true`)
-   - Sign up + Sign in + Password recovery
-   - `GET /profile` & `PUT /profile`
-   - Authenticated Dosha assessment (`POST /predict`, `POST /assessments`, `GET /current-dosha`, `GET /recommendations`)
-   - Guest Dosha assessment (`POST /assessments/guest`) + Sign in claim (`POST /assessments/claim`)
-   - AI Symptom Checker (`POST /functions/v1/symptom-checker` + `POST /symptom-history` + `GET /symptom-history`)
-9. [ ] Retain Supabase project (Auth + DB backup) intact throughout rollback window.
+```bash
+# 1. Backend tests & schema check
+cd backend
+.venv/Scripts/python.exe -m pytest test_main.py -v
+.venv/Scripts/python.exe db_migrator.py --check
 
-## Rollback Procedure
-- Do **not** delete source Supabase tables or data during cutover.
-- If a critical issue occurs post-cutover:
-  1. Roll back Railway/frontend deployment to the pre-migration release (which uses Supabase PostgREST directly).
-  2. Export any newly inserted rows from Neon (`WHERE created_at >= <cutover_timestamp>`) and reconcile into Supabase if needed.
+# 2. Frontend typecheck, unit tests & production bundle
+cd ..
+npx tsc --noEmit
+npm test
+npm run build
+```
+
+Production HTTP smoke checks:
+- `GET https://<railway-url>/health` -> `status: "ok"`, `database_configured: true`, `auth_configured: true`
+- `GET https://<railway-url>/db-status` with `X-Admin-Secret: <ADMIN_SECRET>` -> `all_ready: true`

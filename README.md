@@ -79,10 +79,17 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
 ## Documentation
 
-- [API Contract](docs/API_CONTRACT.md)
-- [Deployment & Testing Guide](docs/DEPLOYMENT_AND_TESTING.md)
-- [Integration & Architecture Reference](docs/INTEGRATION_PLAN.md)
-- [Neon-Native Architecture & Migration Reports](docs/database/neon-native-architecture.md)
+- **Core Architecture & APIs**
+  - [API Contract](docs/API_CONTRACT.md)
+  - [Deployment & Testing Guide](docs/DEPLOYMENT_AND_TESTING.md)
+- **Database, Auth & Migration Reports (`docs/database/`)**
+  - [Neon-Native Architecture](docs/database/neon-native-architecture.md)
+  - [Database & System Architecture](docs/database/vedicwell-database-architecture.md)
+  - [Neon Database Inventory](docs/database/vedicwell-database-inventory.md)
+  - [Request Lifecycle & Endpoint Audit](docs/database/vedicwell-request-lifecycle.md)
+  - [Neon Operations & Migration Runbook](docs/database/neon-execution-runbook.md)
+  - [Neon Managed Better Auth Migration Report](docs/database/neon-auth-migration-report.md)
+  - [User Identity Migration & Legacy Linking](docs/database/user-identity-migration.md)
 
 ## Tech Stack
 
