@@ -106,7 +106,7 @@ const Auth = () => {
 
       if (!result.success) {
         const newErrors: Record<string, string> = {};
-        for (const err of result.error.errors) {
+        for (const err of result.error.issues) {
           const field = err.path[0]?.toString() || "form";
           newErrors[field] = err.message;
         }
@@ -121,7 +121,7 @@ const Auth = () => {
 
       if (!result.success) {
         const newErrors: Record<string, string> = {};
-        for (const err of result.error.errors) {
+        for (const err of result.error.issues) {
           const field = err.path[0]?.toString() || "form";
           newErrors[field] = err.message;
         }
@@ -134,7 +134,7 @@ const Auth = () => {
       });
 
       if (!result.success) {
-        setErrors({ email: result.error.errors[0]?.message || "Invalid email" });
+        setErrors({ email: result.error.issues[0]?.message || "Invalid email" });
         return false;
       }
     }

@@ -8,7 +8,7 @@ This document defines the exact request/response schemas and authentication requ
 React SPA (Vite + @neon/auth)
   ├── Neon Managed Better Auth (VITE_NEON_AUTH_URL)
   │     └── Issues short-lived EdDSA JWTs (`authClient.getSession().data.session.token` / `token()`)
-  └── Railway FastAPI (VITE_DOSHA_API_URL)
+  └── Render FastAPI (`vedic-dosha-ml-api`, configured via `VITE_DOSHA_API_URL`)
         ├── Public ML Inference: POST /predict
         ├── Guest Persistence: POST /assessments/guest
         ├── Authenticated Endpoints: verify_neon_jwt() -> PyJWKClient (NEON_AUTH_JWKS_URL)
@@ -20,7 +20,7 @@ React SPA (Vite + @neon/auth)
 
 ## FastAPI Endpoints
 
-Base URL: `VITE_DOSHA_API_URL` (e.g., `https://vedicwell-api.up.railway.app` or `http://localhost:8000`)
+Base URL: `VITE_DOSHA_API_URL` (e.g., `https://vedic-dosha-ml-api.onrender.com` or `http://localhost:8000`)
 
 Authentication Header for protected routes:
 `Authorization: Bearer <neon-auth-eddsa-jwt>`
@@ -37,6 +37,7 @@ Authentication Header for protected routes:
   "status": "ok",
   "model_loaded": true,
   "feature_columns_loaded": true,
+  "inference_ready": true,
   "database_configured": true,
   "auth_configured": true
 }

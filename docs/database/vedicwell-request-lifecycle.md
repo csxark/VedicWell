@@ -1,7 +1,7 @@
 # VedicWell — Request Lifecycle & Endpoint Audit
 
 **Updated:** 2026-12-03  
-**Scope:** End-to-end request flows across React SPA (`@neon/auth`), Railway FastAPI (`backend/main.py`), Neon Managed Better Auth, AI Gateway, and Neon PostgreSQL.
+**Scope:** End-to-end request flows across React SPA (`@neon/auth`), Render FastAPI (`backend/main.py`), Neon Managed Better Auth, AI Gateway, and Neon PostgreSQL.
 
 ---
 
@@ -14,7 +14,7 @@ sequenceDiagram
     participant U as Browser (Auth / AuthContext)
     participant LS as localStorage (dosha_guest_cache)
     participant NA as Neon Managed Better Auth
-    participant API as Railway FastAPI
+    participant API as Render FastAPI
     participant NDB as Neon PostgreSQL (FORCE RLS)
 
     Note over U,NDB: Registration / Sign-In / Session Restore
@@ -47,7 +47,7 @@ sequenceDiagram
 sequenceDiagram
     participant A as Assessment.tsx
     participant LS as localStorage
-    participant API as Railway FastAPI
+    participant API as Render FastAPI
     participant NDB as Neon PostgreSQL
 
     A->>A: Validate 11 answers (Zod AssessmentAnswersSchema)
@@ -71,7 +71,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant SC as SymptomChecker.tsx
-    participant API as Railway FastAPI
+    participant API as Render FastAPI
     participant AI as AI Gateway (google/gemini-3-flash-preview)
     participant NDB as Neon PostgreSQL
 

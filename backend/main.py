@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
 import hmac
-from fastapi import FastAPI, HTTPException, Request, Header, Query
+from pathlib import Path
+import uuid
+from fastapi import FastAPI, HTTPException, Request, Header, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 import asyncpg
@@ -57,6 +59,11 @@ async def lifespan(app: FastAPI):
             print("Notice: DATABASE_URL / DATABASE_URL_DIRECT not set; database persistence disabled until configured.")
     except Exception as exc:
         print(f"Startup database check notice: {exc}")
+
+    try:
+        ensure_model_loaded()
+    except Exception as exc:
+        print(f"Startup model loading notice: {exc}")
 
     yield
 
@@ -136,25 +143,55 @@ async def preflight_handler(rest_of_path: str, request: Request):
     )
 
 # ---------------------------------------------------------------------------
-# Model loading — lazy, on first request, to keep Railway boot fast
+# Model loading — preloaded on startup (with lazy safeguard) using CWD-safe path
 # ---------------------------------------------------------------------------
+_BACKEND_DIR = Path(__file__).resolve().parent
 MODEL_PATH = os.getenv("MODEL_PATH", "dosha_model.pkl")
 model = None
 feature_columns = None
 
 
+def _resolve_model_path(raw_path: Optional[str] = None) -> Path:
+    """
+    Resolve MODEL_PATH cleanly regardless of whether Uvicorn is launched from
+    the repository root (`backend.main:app`) or inside `backend/` (`main:app`).
+    """
+    target = (raw_path if raw_path is not None else os.getenv("MODEL_PATH", MODEL_PATH)).strip()
+    if not target:
+        target = "dosha_model.pkl"
+    candidate = Path(target)
+    if candidate.is_absolute() or candidate.is_file():
+        return candidate
+    backend_relative = _BACKEND_DIR / candidate
+    if backend_relative.is_file():
+        return backend_relative
+    return candidate
+
+
 def ensure_model_loaded():
-    """Load model artifacts on first use. Non-async to keep predict handler simple."""
+    """Load model artifacts once if not already in memory."""
     global model, feature_columns
     if model is not None:
         return
+    resolved_path = _resolve_model_path()
+    if not resolved_path.is_file():
+        print(
+            f"Warning: Model artifact not found at '{resolved_path}' "
+            f"(MODEL_PATH='{os.getenv('MODEL_PATH', MODEL_PATH)}'). "
+            "Verify deployment includes dosha_model.pkl or configure MODEL_PATH."
+        )
+        model = None
+        feature_columns = None
+        return
     try:
-        artifacts = joblib.load(MODEL_PATH)
+        artifacts = joblib.load(resolved_path)
+        if not isinstance(artifacts, dict) or artifacts.get("model") is None:
+            raise ValueError("Loaded artifact dictionary does not contain a valid 'model' entry")
         model = artifacts.get("model")
         feature_columns = artifacts.get("feature_columns")
-        print(f"Model and feature columns loaded from {MODEL_PATH}")
+        print(f"Model and feature columns loaded from {resolved_path}")
     except Exception as e:
-        print(f"Warning: Could not load model: {e}")
+        print(f"Warning: Could not load model from '{resolved_path}': {e}")
         model = None
         feature_columns = None
 
@@ -220,7 +257,9 @@ ENCODING_MAPS = {
     },
 }
 
-DOSHA_LABELS = {0: "Vata", 1: "Pitta", 2: "Kapha"}
+# Verified empirically against backend/dosha_model.pkl tree splits & class probabilities:
+# Class 0 = Kapha, Class 1 = Vata, Class 2 = Pitta.
+DOSHA_LABELS = {0: "Kapha", 1: "Vata", 2: "Pitta"}
 
 FEATURE_ORDER = [
     "bodyFrame",
@@ -402,10 +441,63 @@ def _raise_db_http_error(exc: Exception) -> None:
 # Encoding / prediction helpers
 # ---------------------------------------------------------------------------
 
+_MODEL_VALUE_MAPS = {
+    "bodyFrame": lambda v: [f"Body Frame_{v}"],
+    "paceOfWork": lambda v: [f"Pace of Performing Work_{v}"],
+    "bodyEnergy": lambda v: [f"Body Energy_{v}"],
+    "hungerPattern": lambda v: [
+        f"Hunger_{ {'Skips Meals': 'Skips Meal', 'Irregular': 'Irregular', 'Regular': 'Sudden and Sharp'}[v] }"
+    ],
+    "hairType": lambda v: [f"Type of Hair_{v}"],
+    "sleepPattern": lambda v: [
+        f"Sleep Pattern_{ {'Light Sleeper': 'Less', 'Normal': 'Moderate', 'Sleepy': 'Sleepy'}[v] }"
+    ],
+    "mentalActivity": lambda v: [
+        f"Mental Activity_{ {'Restless': 'Restless', 'Stable': 'Stable', 'Active': 'Aggressive'}[v] }"
+    ],
+    "voiceQuality": lambda v: [f"Quality of Voice_{v}"],
+    "jointStructure": lambda v: [
+        f"Joints_{ {'Light': 'Weak', 'Medium': 'Healthy', 'Heavy': 'Heavy'}[v] }"
+    ],
+    "bodyOdor": lambda v: [
+        f"Body Odor_{ {'Mild': 'Mild', 'Moderate': 'Negligible', 'Strong': 'Strong'}[v] }"
+    ],
+}
+
+_VATA_SELECTIONS = {
+    "bodyFrame": "Thin and Lean",
+    "paceOfWork": "Fast",
+    "bodyEnergy": "Low",
+    "hungerPattern": "Skips Meals",
+    "hairType": "Dry",
+    "sleepPattern": "Light Sleeper",
+    "mentalActivity": "Restless",
+    "voiceQuality": "Fast",
+    "jointStructure": "Light",
+    "skinType": "Dry",
+    "bodyOdor": "Mild",
+}
+
+_KAPHA_SELECTIONS = {
+    "bodyFrame": "Well Built",
+    "paceOfWork": "Slow",
+    "bodyEnergy": "Medium",
+    "hungerPattern": "Irregular",
+    "hairType": "Greasy",
+    "sleepPattern": "Sleepy",
+    "mentalActivity": "Stable",
+    "voiceQuality": "Deep",
+    "jointStructure": "Heavy",
+    "skinType": "Soft",
+    "bodyOdor": "Moderate",
+}
+
+
 def encode_input(data: AssessmentInput) -> np.ndarray:
     """
-    Encode assessment input into model features using one-hot encoding.
-    Aligns columns with feature_columns and fills missing columns with 0.
+    Adapt the 11-question assessment payload into the 118-feature schema expected
+    by dosha_model.pkl (title-cased one-hot columns, interaction pairs, and
+    Vata/Kapha scores), with ordinal fallback when feature_columns is absent.
     """
     row_data = {
         "bodyFrame": str(data.bodyFrame.value if hasattr(data.bodyFrame, "value") else data.bodyFrame),
@@ -421,20 +513,46 @@ def encode_input(data: AssessmentInput) -> np.ndarray:
         "bodyOdor": str(data.bodyOdor.value if hasattr(data.bodyOdor, "value") else data.bodyOdor),
     }
 
-    # Create one-hot encoded features
-    encoded_features = {}
-    for field, value in row_data.items():
-        for possible_value in ENCODING_MAPS.get(field, {}).keys():
-            key = f"{field}_{possible_value}"
-            encoded_features[key] = 1 if value == possible_value else 0
+    if not feature_columns:
+        return np.array([[ENCODING_MAPS.get(field, {}).get(row_data[field], 0) for field in FEATURE_ORDER]])
 
-    # Align with model's expected feature columns
-    if feature_columns:
-        X = np.array([[encoded_features.get(col, 0) for col in feature_columns]])
-    else:
-        X = np.array([[ENCODING_MAPS.get(field, {}).get(row_data[field], 0) for field in FEATURE_ORDER]])
+    encoded_features: dict = {}
+    for field, mapper in _MODEL_VALUE_MAPS.items():
+        val = row_data[field]
+        for col_name in mapper(val):
+            encoded_features[col_name] = 1
 
-    return X
+    # Skin columns & Hair_Skin interaction feature
+    hair = row_data["hairType"]
+    skin = row_data["skinType"]
+    if skin == "Dry":
+        encoded_features["Skin_1_Dry"] = 1
+        encoded_features[f"Hair_Skin_{hair}_Dry"] = 1
+    elif skin == "Soft":
+        encoded_features["Skin_1_Soft"] = 1
+        encoded_features[f"Hair_Skin_{hair}_Soft"] = 1
+    elif skin == "Oily":
+        encoded_features["Skin_1_Moist"] = 1
+        encoded_features["Skin_2_Sweating"] = 1
+        encoded_features[f"Hair_Skin_{hair}_Moist"] = 1
+    elif skin == "Rough":
+        encoded_features["Skin_1_Dry"] = 1
+        encoded_features["Skin_2_Rough"] = 1
+        encoded_features[f"Hair_Skin_{hair}_Dry"] = 1
+
+    # BodyFrame_Pace interaction feature
+    bf = row_data["bodyFrame"]
+    pace = row_data["paceOfWork"]
+    encoded_features[f"BodyFrame_Pace_{bf}_{pace}"] = 1
+
+    # Engineered Vata/Kapha count scores computed deterministically from quiz answers
+    vata_s = sum(1 for k, target in _VATA_SELECTIONS.items() if row_data.get(k) == target)
+    kapha_s = sum(1 for k, target in _KAPHA_SELECTIONS.items() if row_data.get(k) == target)
+    encoded_features["vata_score"] = vata_s
+    encoded_features["kapha_score"] = kapha_s
+    encoded_features["vata_kapha_conflict"] = abs(vata_s - kapha_s)
+
+    return np.array([[encoded_features.get(col, 0) for col in feature_columns]])
 
 
 def rule_based_predict(data: AssessmentInput):
@@ -522,13 +640,21 @@ def get_key_traits(data: AssessmentInput, primary_dosha: str) -> list[str]:
 
 @app.post("/predict", response_model=PredictionResponse)
 @limiter.limit(RATE_LIMIT_PREDICT)
-async def predict_dosha(request: Request, data: AssessmentInput):
+async def predict_dosha(
+    request: Request,
+    response: Response,
+    data: AssessmentInput,
+    x_correlation_id: Optional[str] = Header(None, alias="X-Correlation-ID"),
+):
     global model, feature_columns
+    cid = (x_correlation_id or "").strip()[:64] or str(uuid.uuid4())
+    response.headers["X-Correlation-ID"] = cid
     try:
         ensure_model_loaded()
 
         if model is not None:
             X = encode_input(data)
+            nonzero_features = int(np.count_nonzero(X))
             probs = model.predict_proba(X)[0]
             pred_idx = int(np.argmax(probs))
             sorted_idx = np.argsort(probs)[::-1]
@@ -537,8 +663,17 @@ async def predict_dosha(request: Request, data: AssessmentInput):
             confidence = float(probs[sorted_idx[0]])
             secondary_dosha = DOSHA_LABELS.get(int(sorted_idx[1]), "Pitta")
             secondary_confidence = float(probs[sorted_idx[1]])
+            print(
+                f"predict cid={cid} method=ml model_loaded=True "
+                f"features={X.shape[1]} nonzero={nonzero_features} "
+                f"pred_idx={pred_idx} primary={primary_dosha} conf={round(confidence, 3)}"
+            )
         else:
             primary_dosha, confidence, secondary_dosha, secondary_confidence = rule_based_predict(data)
+            print(
+                f"predict cid={cid} method=rule_fallback model_loaded=False "
+                f"primary={primary_dosha} conf={round(confidence, 3)}"
+            )
 
         key_traits = get_key_traits(data, primary_dosha)
 
@@ -550,6 +685,7 @@ async def predict_dosha(request: Request, data: AssessmentInput):
             keyTraits=key_traits,
         )
     except Exception as e:
+        print(f"predict cid={cid} error={type(e).__name__}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -559,6 +695,7 @@ async def health():
         "status": "ok",
         "model_loaded": model is not None,
         "feature_columns_loaded": feature_columns is not None,
+        "inference_ready": bool(model is not None and feature_columns is not None),
         "database_configured": bool(get_pooled_database_url()),
         "auth_configured": bool(get_neon_auth_jwks_url()),
     }

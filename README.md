@@ -24,7 +24,7 @@ VedicWell combines traditional Ayurvedic wisdom (Tridosha science) with an XGBoo
                    │ Auth + JWT (`set-auth-jwt`)       │ REST + Bearer JWT
                    ▼                                   ▼
 ┌──────────────────────────────────┐   ┌─────────────────────────────────────┐
-│    Neon Managed Better Auth      │   │     FastAPI Backend (Railway)       │
+│    Neon Managed Better Auth      │   │     FastAPI Backend (Render)        │
 │  • neon_auth schema (PG 18)      │   │  • PyJWT + PyJWKClient (JWKS EdDSA) │
 │  • Email + password sessions     │   │  • Identity mapping & legacy linker │
 │  • /.well-known/jwks.json        │   │  • XGBoost dosha_model.pkl + /recs  │
@@ -96,4 +96,4 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 - **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, `@neon/auth`, Vitest
 - **Backend**: Python 3.12, FastAPI, Uvicorn, Pydantic v2, `asyncpg`, `PyJWT` (`cryptography`), `httpx`, XGBoost / scikit-learn
 - **Auth & Database**: Neon Managed Better Auth, Neon PostgreSQL 18 (PgBouncer pooled + direct unpooled migrations)
-- **Hosting**: Railway (`backend/Procfile`) + Vercel/Static Hosting (Vite frontend)
+- **Hosting**: Render (`render.yaml`, `vedic-dosha-ml-api`) + Vercel/Static Hosting (Vite frontend)

@@ -1,6 +1,6 @@
 # VedicWell — Neon Operations & Migration Runbook
 
-This runbook documents provisioning, database migrations, Railway deployment, and verification for the Neon-native VedicWell stack (`Neon PostgreSQL + Neon Managed Better Auth + Railway FastAPI`).
+This runbook documents provisioning, database migrations, Render deployment, and verification for the Neon-native VedicWell stack (`Neon PostgreSQL + Neon Managed Better Auth + Render FastAPI`).
 
 ---
 
@@ -53,9 +53,9 @@ If importing historical rows from an archive dump before enforcing `FORCE ROW LE
 
 ---
 
-## 4. Railway FastAPI Production Variables
+## 4. Render FastAPI Production Variables
 
-Configure under **Railway Service -> Variables**:
+Configure under **Render Dashboard -> `vedic-dosha-ml-api` -> Environment**:
 
 - `DATABASE_URL`: Neon **pooled** PgBouncer connection string (`?sslmode=require`)
 - `DATABASE_URL_DIRECT` (or `DATABASE_URL_UNPOOLED`): Neon **direct** connection string
@@ -85,5 +85,5 @@ npm run build
 ```
 
 Production HTTP smoke checks:
-- `GET https://<railway-url>/health` -> `status: "ok"`, `database_configured: true`, `auth_configured: true`
-- `GET https://<railway-url>/db-status` with `X-Admin-Secret: <ADMIN_SECRET>` -> `all_ready: true`
+- `GET https://vedic-dosha-ml-api.onrender.com/health` -> `status: "ok"`, `model_loaded: true`, `inference_ready: true`, `database_configured: true`, `auth_configured: true`
+- `GET https://vedic-dosha-ml-api.onrender.com/db-status` with `X-Admin-Secret: <ADMIN_SECRET>` -> `all_ready: true`

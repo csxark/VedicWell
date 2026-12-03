@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { LotusIcon } from "@/components/icons/SacredIcons";
 import { useAuth } from "@/contexts/AuthContext";
-import { saveSymptomHistoryApi } from "@/lib/doshaApi";
+import { getDoshaApiBaseUrl, saveSymptomHistoryApi } from "@/lib/doshaApi";
 import ReactMarkdown from "react-markdown";
 import { SymptomCheckerInputSchema, sanitizeText } from "@/lib/validation/schemas";
 
@@ -57,7 +57,7 @@ export function SymptomChecker() {
     });
 
     if (!validation.success) {
-      const errMsg = validation.error.errors[0]?.message || "Invalid input";
+      const errMsg = validation.error.issues[0]?.message || "Invalid input";
       setValidationError(errMsg);
       toast({
         title: "Validation error",
@@ -67,9 +67,7 @@ export function SymptomChecker() {
       return;
     }
 
-    const apiBase = (
-      import.meta.env.VITE_DOSHA_API_URL as string | undefined
-    )?.replace(/\/$/, "");
+    const apiBase = getDoshaApiBaseUrl();
     if (!apiBase) {
       toast({
         title: "Backend API not configured",

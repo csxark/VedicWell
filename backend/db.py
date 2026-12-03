@@ -22,7 +22,7 @@ import asyncpg
 from dotenv import load_dotenv
 
 # Load root .env and backend/.env for local development without overriding
-# environment variables already injected by Railway or the shell.
+# environment variables already injected by Render or the shell.
 _backend_dir = Path(__file__).resolve().parent
 load_dotenv(_backend_dir.parent / ".env", override=False)
 load_dotenv(_backend_dir / ".env", override=False)

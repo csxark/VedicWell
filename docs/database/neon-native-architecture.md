@@ -21,8 +21,8 @@ VedicWell now runs on a unified **Neon + FastAPI + React/Vite** architecture wit
                   │ Auth + Cookie/JWT                │ HTTPS + Bearer EdDSA JWT
                   ▼                                  ▼
 ┌─────────────────────────────────┐  ┌────────────────────────────────────┐
-│ Neon Managed Better Auth        │  │ FastAPI Backend on Railway         │
-│  • Project: super-union-64616704│  │  (backend/Procfile, backend/)      │
+│ Neon Managed Better Auth        │  │ FastAPI Backend on Render          │
+│  • Project: super-union-64616704│  │  (`render.yaml`: vedic-dosha-ml-api│
 │  • Branch: production           │  │  • backend/auth.py (PyJWKClient)   │
 │  • Schema: neon_auth.*          │  │  • backend/main.py (ML + REST + SSE│
 │  • Endpoint: VITE_NEON_AUTH_URL │  │  • backend/repositories.py (CRUD)  │
@@ -49,7 +49,7 @@ VedicWell now runs on a unified **Neon + FastAPI + React/Vite** architecture wit
 |---|---|---|
 | **Primary Database** | Active | Neon PostgreSQL 18 (`super-union-64616704`, branch `production`) via `asyncpg` |
 | **Authentication & JWTs** | Active | Neon Managed Better Auth (`@neon/auth@0.8.2`) + local FastAPI JWKS (`PyJWT`) |
-| **API & ML Backend** | Active | FastAPI (`backend/main.py`) + XGBoost (`dosha_model.pkl`) on Railway |
+| **API & ML Backend** | Active | FastAPI (`backend/main.py`) + XGBoost (`dosha_model.pkl`) on Render (`render.yaml`) |
 | **AI Symptom Checker** | Active | FastAPI `POST /symptom-checker` SSE stream -> AI Gateway (`LOVABLE_API_KEY`) |
 | **Supabase Client / Edge Functions** | **Decommissioned** | Removed `src/integrations/supabase/`, `supabase/`, and `@supabase/supabase-js` |
 | **Pinecone / Neo4j / Mistral / pgvector** | Not present | Verified absent from repository source and dependencies |
@@ -72,4 +72,4 @@ VedicWell now runs on a unified **Neon + FastAPI + React/Vite** architecture wit
 | Scope | Variables | Notes |
 |---|---|---|
 | **Frontend (`VITE_*`)** | `VITE_NEON_AUTH_URL`, `VITE_DOSHA_API_URL`, `VITE_REQUIRE_EMAIL_VERIFICATION`, `VITE_TURNSTILE_SITE_KEY` | Public endpoint URLs only; zero DB URLs or API secrets |
-| **Backend (Railway)** | `DATABASE_URL` (pooled), `DATABASE_URL_DIRECT` / `DATABASE_URL_UNPOOLED` (migrations), `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `ADMIN_SECRET`, `LOVABLE_API_KEY`, `ALLOWED_ORIGINS`, `REQUIRE_EMAIL_VERIFICATION`, `SYMPTOM_CHECKER_REQUIRE_AUTH`, `MODEL_PATH` | `ADMIN_SECRET` strictly standalone via `hmac.compare_digest`; zero Supabase fallbacks |
+| **Backend (Render)** | `DATABASE_URL` (pooled), `DATABASE_URL_DIRECT` / `DATABASE_URL_UNPOOLED` (migrations), `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `ADMIN_SECRET`, `LOVABLE_API_KEY`, `ALLOWED_ORIGINS`, `REQUIRE_EMAIL_VERIFICATION`, `SYMPTOM_CHECKER_REQUIRE_AUTH`, `MODEL_PATH`, `PYTHON_VERSION` | `ADMIN_SECRET` strictly standalone via `hmac.compare_digest`; zero Supabase/Railway fallbacks |

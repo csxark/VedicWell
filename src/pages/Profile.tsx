@@ -143,7 +143,7 @@ const Profile = () => {
     const validation = ProfileUpdateSchema.safeParse({ fullName: sanitized });
     
     if (!validation.success) {
-      const msg = validation.error.errors[0]?.message || "Invalid name";
+      const msg = validation.error.issues[0]?.message || "Invalid name";
       setNameError(msg);
       toast({
         title: "Validation error",

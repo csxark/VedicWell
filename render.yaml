@@ -1,0 +1,39 @@
+# Render Blueprint specification for VedicWell Ayurvedic Dosha ML & API Service
+# Docs: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: vedic-dosha-ml-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: MODEL_PATH
+        value: dosha_model.pkl
+      - key: RATE_LIMIT_PREDICT
+        value: 30/minute
+      - key: RATE_LIMIT_USER_ENDPOINTS
+        value: 60/minute
+      - key: REQUIRE_EMAIL_VERIFICATION
+        value: "false"
+      - key: SYMPTOM_CHECKER_REQUIRE_AUTH
+        value: "false"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_DIRECT
+        sync: false
+      - key: NEON_AUTH_BASE_URL
+        sync: false
+      - key: NEON_AUTH_JWKS_URL
+        sync: false
+      - key: ADMIN_SECRET
+        sync: false
+      - key: LOVABLE_API_KEY
+        sync: false

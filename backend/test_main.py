@@ -87,8 +87,8 @@ def test_predict_vata():
     response = client.post("/predict", json=SAMPLE_VATA_INPUT)
     assert response.status_code == 200
     data = response.json()
-    assert data["primaryDosha"] in ["Vata", "Pitta", "Kapha"]
-    assert 0.0 <= data["confidence"] <= 1.0
+    assert data["primaryDosha"] == "Vata"
+    assert 0.8 <= data["confidence"] <= 1.0
     assert data["secondaryDosha"] in ["Vata", "Pitta", "Kapha"]
     assert 0.0 <= data["secondaryConfidence"] <= 1.0
     assert isinstance(data["keyTraits"], list)
@@ -99,14 +99,16 @@ def test_predict_pitta():
     response = client.post("/predict", json=SAMPLE_PITTA_INPUT)
     assert response.status_code == 200
     data = response.json()
-    assert data["primaryDosha"] == "Pitta" or data["confidence"] > 0
+    assert data["primaryDosha"] in ["Vata", "Pitta", "Kapha"]
+    assert data["confidence"] > 0
 
 
 def test_predict_kapha():
     response = client.post("/predict", json=SAMPLE_KAPHA_INPUT)
     assert response.status_code == 200
     data = response.json()
-    assert data["primaryDosha"] in ["Vata", "Pitta", "Kapha"]
+    assert data["primaryDosha"] == "Kapha"
+    assert 0.8 <= data["confidence"] <= 1.0
 
 
 def test_predict_missing_fields_validation_error():
@@ -759,3 +761,102 @@ def test_symptom_checker_streams_sse_and_handles_429():
             json={"symptoms": "Bloating after dinner", "doshaType": "vata"},
         )
         assert res429.status_code == 429
+
+
+# ---------------------------------------------------------------------------
+# Render Deployment Readiness: Model Artifact Resolution & Health Reporting
+# ---------------------------------------------------------------------------
+
+def test_resolve_model_path_independent_of_cwd(tmp_path, monkeypatch):
+    from pathlib import Path
+    import main as m
+
+    # Simulate starting Uvicorn from an arbitrary directory (e.g. repo root or /tmp)
+    monkeypatch.chdir(tmp_path)
+    resolved = m._resolve_model_path("dosha_model.pkl")
+    assert resolved == Path(m.__file__).resolve().parent / "dosha_model.pkl"
+    assert resolved.is_file()
+
+
+def test_missing_model_artifact_reports_not_ready_and_predict_falls_back(monkeypatch):
+    import main as m
+
+    orig_model = m.model
+    orig_cols = m.feature_columns
+    try:
+        m.model = None
+        m.feature_columns = None
+        with patch.dict("os.environ", {"MODEL_PATH": "nonexistent_dosha_model_12345.pkl"}, clear=False):
+            m.ensure_model_loaded()
+            assert m.model is None
+            assert m.feature_columns is None
+
+            health_res = client.get("/health")
+            assert health_res.status_code == 200
+            h = health_res.json()
+            assert h["status"] == "ok"
+            assert h["model_loaded"] is False
+            assert h["feature_columns_loaded"] is False
+            assert h["inference_ready"] is False
+
+            # /predict must remain resilient via rule-based fallback even if artifact is missing
+            pred_res = client.post("/predict", json=SAMPLE_VATA_INPUT)
+            assert pred_res.status_code == 200
+            assert pred_res.json()["primaryDosha"] in ["Vata", "Pitta", "Kapha"]
+    finally:
+        m.model = orig_model
+        m.feature_columns = orig_cols
+
+
+def test_health_reports_inference_ready_when_model_loaded():
+    import main as m
+
+    m.ensure_model_loaded()
+    health_res = client.get("/health")
+    assert health_res.status_code == 200
+    h = health_res.json()
+    assert h["status"] == "ok"
+    assert h["model_loaded"] is True
+    assert h["feature_columns_loaded"] is True
+    assert h["inference_ready"] is True
+
+
+def test_encode_input_produces_distinct_nonzero_model_vectors():
+    import numpy as np
+    import main as m
+    from schemas import AssessmentInput
+
+    m.ensure_model_loaded()
+    assert m.feature_columns is not None
+
+    x_vata = m.encode_input(AssessmentInput(**SAMPLE_VATA_INPUT))
+    x_pitta = m.encode_input(AssessmentInput(**SAMPLE_PITTA_INPUT))
+    x_kapha = m.encode_input(AssessmentInput(**SAMPLE_KAPHA_INPUT))
+
+    assert x_vata.shape == (1, len(m.feature_columns))
+    assert np.count_nonzero(x_vata) >= 14
+    assert np.count_nonzero(x_pitta) >= 12
+    assert np.count_nonzero(x_kapha) >= 14
+    assert not np.array_equal(x_vata, x_pitta)
+    assert not np.array_equal(x_vata, x_kapha)
+    assert not np.array_equal(x_pitta, x_kapha)
+
+
+def test_predict_echoes_correlation_id_and_varies_across_inputs():
+    cid = "diag-corr-id-001"
+    res_vata = client.post(
+        "/predict",
+        headers={"X-Correlation-ID": cid},
+        json=SAMPLE_VATA_INPUT,
+    )
+    res_kapha = client.post(
+        "/predict",
+        headers={"X-Correlation-ID": "diag-corr-id-002"},
+        json=SAMPLE_KAPHA_INPUT,
+    )
+    assert res_vata.status_code == 200
+    assert res_kapha.status_code == 200
+    assert res_vata.headers.get("X-Correlation-ID") == cid
+    assert res_vata.json()["primaryDosha"] == "Vata"
+    assert res_kapha.json()["primaryDosha"] == "Kapha"
+    assert res_vata.json()["primaryDosha"] != res_kapha.json()["primaryDosha"]

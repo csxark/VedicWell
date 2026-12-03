@@ -129,6 +129,27 @@ const Dashboard = () => {
     };
   }, [user?.id, session?.access_token, loading]);
 
+  // Derive current dosha dynamically before conditional early returns so hooks
+  // are always invoked in the exact same order across every render.
+  const dominant = latestAssessment?.dominantDosha || profile?.dominant_dosha?.toLowerCase();
+  const doshaType = (
+    dominant && dominant in doshaRecommendations ? dominant : "vata"
+  ) as "vata" | "pitta" | "kapha";
+  const doshaData = doshaRecommendations[doshaType];
+  const DoshaIcon = doshaData.icon;
+
+  const initialRituals = useMemo(
+    () => doshaData.rituals.map((r, i) => ({ ...r, id: i + 1, completed: false })),
+    [doshaData]
+  );
+
+  const [rituals, setRituals] = useState(initialRituals);
+
+  // Reset rituals when dosha changes
+  useEffect(() => {
+    setRituals(initialRituals);
+  }, [initialRituals]);
+
   if (!loading && !user) {
     return <Navigate to="/auth" replace />;
   }
@@ -143,8 +164,6 @@ const Dashboard = () => {
     );
   }
 
-  // Derive current dosha dynamically from completed assessment or confirmed profile
-  const dominant = latestAssessment?.dominantDosha || profile?.dominant_dosha?.toLowerCase();
   const hasCompletedAssessment = Boolean(
     dominant && (latestAssessment?.status === "completed" || profile?.assessment_completed || profile?.dominant_dosha)
   );
@@ -153,20 +172,6 @@ const Dashboard = () => {
   if (!hasCompletedAssessment || !dominant) {
     return <Navigate to="/assessment" replace state={{ reason: "assessment_required" }} />;
   }
-
-  const doshaType = dominant as "vata" | "pitta" | "kapha";
-  const doshaData = doshaRecommendations[doshaType] || doshaRecommendations.vata;
-  const DoshaIcon = doshaData.icon;
-
-  const initialRituals = useMemo(
-    () => doshaData.rituals.map((r, i) => ({ ...r, id: i + 1, completed: false })),
-    [doshaType, doshaData]
-  );
-
-  const [rituals, setRituals] = useState(initialRituals);
-
-  // Reset rituals when dosha changes
-  useMemo(() => setRituals(initialRituals), [initialRituals]);
 
   const toggleRitual = (id: number) => {
     setRituals(prev =>

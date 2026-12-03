@@ -1,6 +1,6 @@
 # Deployment & End-to-End Testing Guide
 
-## Neon-Native Stack: React + Vite + `@neon/auth` + Railway FastAPI + Neon PostgreSQL
+## Neon-Native Stack: React + Vite + `@neon/auth` + Render FastAPI + Neon PostgreSQL
 
 ---
 
@@ -14,7 +14,7 @@
                  │                                                 │ Public JWKS (EdDSA)
                  │ REST + Bearer Neon JWT                          ▼
                  └───────────────────────────────►┌──────────────────────────────────┐
-                                                  │      Railway FastAPI Backend     │
+                                                  │      Render FastAPI Backend      │
                                                   │  • verify_neon_jwt (PyJWKClient) │
                                                   │  • XGBoost model + SSE AI Proxy  │
                                                   │  • asyncpg pooled + RLS scoping  │
@@ -45,9 +45,17 @@
 
 ---
 
-## 3. Railway FastAPI Backend Deployment
+## 3. Render FastAPI Backend Deployment (`render.yaml`)
 
-Set these environment variables on your Railway service (never expose database URLs or secrets with `VITE_` prefix):
+Deploy via the root [`render.yaml`](../render.yaml) Blueprint (service name `vedic-dosha-ml-api`, `rootDir: backend`):
+
+- **Runtime**: Python (`PYTHON_VERSION=3.12.8`)
+- **Build Command**: `pip install -r requirements.txt`
+- **Start Command**: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+- **Health Check Path**: `/health`
+- **Model Artifact**: `backend/dosha_model.pkl` is tracked in Git and loaded on startup via `MODEL_PATH=dosha_model.pkl` (resolved relative to `backend/` regardless of working directory). If moving the `.pkl` outside Git later, account for Render's ephemeral filesystem using a Render Persistent Disk or remote download at startup.
+
+Set these secret/environment variables in the **Render Dashboard -> Environment** (never expose database URLs or secrets with `VITE_` prefix):
 
 | Variable | Required | Description |
 |---|---|---|
@@ -58,13 +66,14 @@ Set these environment variables on your Railway service (never expose database U
 | `ALLOWED_ORIGINS` | Yes | Comma-separated allowed frontend origins |
 | `ADMIN_SECRET` | Yes | Shared secret protecting `/db-status` and `/run-migrations` |
 | `LOVABLE_API_KEY` | Yes (for AI Symptom Checker) | AI Gateway API key for `POST /symptom-checker` SSE streaming |
+| `PYTHON_VERSION` | Recommended | `3.12.8` (set in `render.yaml`) |
 | `REQUIRE_EMAIL_VERIFICATION` | No | `false` (default) or `true` to require verified `emailVerified` JWT claim |
 | `SYMPTOM_CHECKER_REQUIRE_AUTH` | No | `false` (default) or `true` to mandate Bearer JWT on `/symptom-checker` |
 | `MODEL_PATH` | No | Defaults to `dosha_model.pkl` |
 
 Verify deployment:
-- `GET https://<railway-url>/health` -> `database_configured: true`, `auth_configured: true`, `status: "ok"`.
-- `GET https://<railway-url>/db-status` with header `X-Admin-Secret: <ADMIN_SECRET>` -> `all_ready: true`.
+- `GET https://vedic-dosha-ml-api.onrender.com/health` -> `status: "ok"`, `model_loaded: true`, `inference_ready: true`, `database_configured: true`, `auth_configured: true`.
+- `GET https://vedic-dosha-ml-api.onrender.com/db-status` with header `X-Admin-Secret: <ADMIN_SECRET>` -> `all_ready: true`.
 
 ---
 
@@ -72,7 +81,7 @@ Verify deployment:
 
 ```env
 VITE_NEON_AUTH_URL=https://<endpoint>.neonauth.<region>.aws.neon.tech/neondb/auth
-VITE_DOSHA_API_URL=https://<your-railway-service>.up.railway.app
+VITE_DOSHA_API_URL=https://vedic-dosha-ml-api.onrender.com
 VITE_REQUIRE_EMAIL_VERIFICATION=false
 ```
 

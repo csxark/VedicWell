@@ -106,7 +106,7 @@ export default function AuthCallback() {
 
     if (!validation.success) {
       const errs: Record<string, string> = {};
-      for (const err of validation.error.errors) {
+      for (const err of validation.error.issues) {
         const field = err.path[0]?.toString() || "form";
         errs[field] = err.message;
       }

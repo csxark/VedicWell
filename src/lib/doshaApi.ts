@@ -12,9 +12,19 @@ import type { AssessmentAnswers, PredictionResult } from "./doshaAssessment";
 import { scoreLocally } from "./doshaAssessment";
 import { getRecommendationsForDosha, type DoshaRecommendations } from "./doshaRecommendations";
 
-const DOSHA_API_URL = (
-  import.meta.env.VITE_DOSHA_API_URL as string | undefined
-)?.replace(/\/$/, "") ?? "";
+export function getDoshaApiBaseUrl(): string {
+  const primary = import.meta.env.VITE_DOSHA_API_URL as string | undefined;
+  if (primary !== undefined) {
+    return primary.trim().replace(/\/$/, "");
+  }
+  const alias = import.meta.env.VITE_DOSHA_ML_SERVICE_URL as string | undefined;
+  if (alias !== undefined) {
+    return alias.trim().replace(/\/$/, "");
+  }
+  return import.meta.env.DEV && import.meta.env.MODE !== "test"
+    ? "http://localhost:8000"
+    : "";
+}
 
 export interface ApiProfile {
   id: string;
@@ -113,16 +123,17 @@ async function fetchWithTimeout(
 }
 
 /**
- * Wake Railway from cold sleep by polling the health endpoint.
+ * Wake Render Web Service from cold sleep by polling the health endpoint.
  * Retries up to `maxRetries` times with increasing delays.
  */
 async function wakeBackend(maxRetries = 3): Promise<boolean> {
-  if (!DOSHA_API_URL) return false;
+  const apiUrl = getDoshaApiBaseUrl();
+  if (!apiUrl) return false;
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
       const res = await fetchWithTimeout(
-        `${DOSHA_API_URL}/health`,
+        `${apiUrl}/health`,
         { method: "GET" },
         8_000
       );
@@ -144,7 +155,14 @@ export async function predictDosha(
   answers: AssessmentAnswers,
   token?: string
 ): Promise<PredictResponse> {
-  if (!DOSHA_API_URL) {
+  const correlationId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `cid-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const apiUrl = getDoshaApiBaseUrl();
+  if (!apiUrl) {
+    console.info("assessment_predict_fallback", { correlationId, reason: "api_url_unconfigured" });
     return {
       result: scoreLocally(answers),
       source: "local",
@@ -153,9 +171,17 @@ export async function predictDosha(
     };
   }
 
+  let apiHost = apiUrl;
+  try {
+    apiHost = new URL(apiUrl).host;
+  } catch {
+    // keep raw apiUrl
+  }
+
   // Wake backend if cold
   const alive = await wakeBackend();
   if (!alive) {
+    console.warn("assessment_predict_fallback", { correlationId, apiHost, reason: "health_unreachable" });
     return {
       result: scoreLocally(answers),
       source: "local",
@@ -165,15 +191,21 @@ export async function predictDosha(
   }
 
   try {
+    console.info("assessment_predict_start", {
+      correlationId,
+      apiHost,
+      fieldCount: Object.keys(answers).length,
+    });
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
+      "X-Correlation-ID": correlationId,
     };
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
     }
 
     const res = await fetchWithTimeout(
-      `${DOSHA_API_URL}/predict`,
+      `${apiUrl}/predict`,
       {
         method: "POST",
         headers,
@@ -187,6 +219,13 @@ export async function predictDosha(
     }
 
     const data = await res.json();
+    console.info("assessment_predict_result", {
+      correlationId,
+      apiHost,
+      status: res.status,
+      source: "api",
+      primaryDosha: data.primaryDosha,
+    });
     return {
       result: {
         primaryDosha: data.primaryDosha,
@@ -201,6 +240,7 @@ export async function predictDosha(
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Request failed";
+    console.warn("assessment_predict_error", { correlationId, apiHost, error: message });
     return {
       result: scoreLocally(answers),
       source: "local",
@@ -214,11 +254,12 @@ export async function predictDosha(
  * Retrieves the current authenticated user's authoritative latest DOSA.
  */
 export async function getCurrentDosha(token?: string): Promise<BackendCurrentDosha | null> {
-  if (!DOSHA_API_URL || !token) return null;
+  const apiUrl = getDoshaApiBaseUrl();
+  if (!apiUrl || !token) return null;
 
   try {
     const res = await fetchWithTimeout(
-      `${DOSHA_API_URL}/current-dosha`,
+      `${apiUrl}/current-dosha`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -245,10 +286,11 @@ export async function getRecommendations(
   fallbackDosha: "vata" | "pitta" | "kapha" = "vata",
   fallbackSecondary?: string | null
 ): Promise<DoshaRecommendations> {
-  if (DOSHA_API_URL && token) {
+  const apiUrl = getDoshaApiBaseUrl();
+  if (apiUrl && token) {
     try {
       const res = await fetchWithTimeout(
-        `${DOSHA_API_URL}/recommendations`,
+        `${apiUrl}/recommendations`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -294,9 +336,10 @@ export async function checkHealth(): Promise<{
   modelLoaded?: boolean;
   databaseConfigured?: boolean;
 }> {
-  if (!DOSHA_API_URL) return { ok: false };
+  const apiUrl = getDoshaApiBaseUrl();
+  if (!apiUrl) return { ok: false };
   try {
-    const res = await fetchWithTimeout(`${DOSHA_API_URL}/health`, {}, 5_000);
+    const res = await fetchWithTimeout(`${apiUrl}/health`, {}, 5_000);
     if (!res.ok) return { ok: false };
     const data = await res.json();
     return {
@@ -318,7 +361,8 @@ async function apiJsonRequest<T>(
     timeoutMs?: number;
   } = {}
 ): Promise<T> {
-  if (!DOSHA_API_URL) {
+  const apiUrl = getDoshaApiBaseUrl();
+  if (!apiUrl) {
     throw new Error("VITE_DOSHA_API_URL is not configured");
   }
 
@@ -331,7 +375,7 @@ async function apiJsonRequest<T>(
   }
 
   const res = await fetchWithTimeout(
-    `${DOSHA_API_URL}${path}`,
+    `${apiUrl}${path}`,
     {
       method: options.method || "GET",
       headers,

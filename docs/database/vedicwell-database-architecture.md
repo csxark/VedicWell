@@ -7,14 +7,14 @@
 
 ## 1. System Architecture
 
-VedicWell uses a Neon-native architecture with **Neon Managed Better Auth** for browser authentication, **Railway FastAPI** (`backend/main.py`) as the controlled API, ML inference, AI SSE gateway, and data-access layer, and **Neon PostgreSQL 18** as the sole primary relational database.
+VedicWell uses a Neon-native architecture with **Neon Managed Better Auth** for browser authentication, **Render FastAPI** (`backend/main.py`, `vedic-dosha-ml-api`) as the controlled API, ML inference, AI SSE gateway, and data-access layer, and **Neon PostgreSQL 18** as the sole primary relational database.
 
 ```mermaid
 flowchart LR
     Browser["React 18 + TypeScript SPA<br/>(Vite + @neon/auth)"]
     LocalCache["localStorage<br/>(dosha_guest_cache)"]
     NeonAuth["Neon Managed Better Auth<br/>(neon_auth schema + /.well-known/jwks.json)"]
-    FastAPI["Railway FastAPI Service<br/>(backend/main.py + XGBoost)"]
+    FastAPI["Render FastAPI Service<br/>(backend/main.py + XGBoost)"]
     NeonDB["Neon PostgreSQL 18<br/>(PgBouncer Pooled + FORCE RLS)"]
     LovableAI["AI Gateway<br/>(google/gemini-3-flash-preview)"]
 

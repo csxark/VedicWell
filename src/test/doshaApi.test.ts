@@ -161,4 +161,20 @@ describe("doshaApi & doshaService (FastAPI -> Neon layer)", () => {
     expect(res.id).toBe("sym-1");
     expect(fetchMock.mock.calls[0][0]).toBe("https://api.vedicwell.test/symptom-history");
   });
+
+  it("strips trailing slash from Render base URL and supports VITE_DOSHA_ML_SERVICE_URL fallback", async () => {
+    vi.stubEnv("VITE_DOSHA_API_URL", "https://vedic-dosha-ml-api.onrender.com/");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ status: "ok", model_loaded: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { getDoshaApiBaseUrl, checkHealth } = await import("../lib/doshaApi");
+    expect(getDoshaApiBaseUrl()).toBe("https://vedic-dosha-ml-api.onrender.com");
+    const health = await checkHealth();
+    expect(health.ok).toBe(true);
+    expect(health.modelLoaded).toBe(true);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://vedic-dosha-ml-api.onrender.com/health");
+  });
 });
