@@ -38,7 +38,7 @@ export const Navbar = () => {
   const location = useLocation();
   const { user, profile, signOut } = useAuth();
 
-  const isUnverified = Boolean(user && !user.email_confirmed_at);
+  const isUnverified = Boolean(user && !user.emailVerified);
 
   // Only use transparent hero-style navbar on the homepage
   const isHeroPage = location.pathname === "/";

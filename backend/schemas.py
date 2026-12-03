@@ -9,8 +9,9 @@ Strictly mirrors frontend Zod schemas (src/lib/validation/schemas.ts):
 """
 
 import re
+from datetime import datetime
 from enum import Enum
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
@@ -205,13 +206,19 @@ class NameModel(BaseModel):
     @field_validator("fullName")
     @classmethod
     def validate_name(cls, v: str) -> str:
-        v = v.strip()
-        if is_junk_name(v):
-            raise ValueError("Please enter a valid personal name")
-        # Ensure only Unicode letters, spaces, hyphens, apostrophes, and periods
-        if not re.match(r"^[\w\s.'-]+$", v, flags=re.UNICODE):
-            raise ValueError("Name can only contain letters, spaces, hyphens, periods, and apostrophes")
-        return v
+        return validate_personal_name(v)
+
+
+def validate_personal_name(v: str) -> str:
+    """Shared strict personal name validator matching frontend NameSchema."""
+    v = sanitize_text(v)
+    if len(v) < 2 or len(v) > 60:
+        raise ValueError("Full name must be between 2 and 60 characters")
+    if is_junk_name(v):
+        raise ValueError("Please enter a valid personal name")
+    if not re.match(r"^[\w\s.'-]+$", v, flags=re.UNICODE):
+        raise ValueError("Name can only contain letters, spaces, hyphens, periods, and apostrophes")
+    return v
 
 
 class PasswordModel(BaseModel):
@@ -248,6 +255,126 @@ class SymptomCheckerInput(BaseModel):
     @field_validator("doshaType")
     @classmethod
     def validate_dosha(cls, v: str) -> str:
+        allowed = {"vata", "pitta", "kapha", "tridosha", "Unknown"}
+        if v not in allowed:
+            raise ValueError(f"doshaType must be one of {allowed}")
+        return v
+
+
+# ─── 6. Database Persistence Request Schemas ─────────────────────────────────
+
+class DoshaLowerEnum(str, Enum):
+    VATA = "vata"
+    PITTA = "pitta"
+    KAPHA = "kapha"
+
+
+class PredictionSourceEnum(str, Enum):
+    API = "api"
+    LOCAL = "local"
+    SIMPLE = "simple"
+
+
+class ProfileUpdateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    fullName: Optional[str] = Field(None, min_length=2, max_length=60)
+    avatarUrl: Optional[str] = Field(None, max_length=1000)
+
+    @field_validator("fullName")
+    @classmethod
+    def validate_full_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        return validate_personal_name(v)
+
+    @field_validator("avatarUrl")
+    @classmethod
+    def validate_avatar_url(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or v == "":
+            return None
+        if not re.match(r"^https?://[^\s]+$", v, re.IGNORECASE):
+            raise ValueError("Avatar must be a valid http(s) URL")
+        return v
+
+
+class SaveAssessmentBase(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    dominantDosha: DoshaLowerEnum
+    vataScore: int = Field(0, ge=0, le=100)
+    pittaScore: int = Field(0, ge=0, le=100)
+    kaphaScore: int = Field(0, ge=0, le=100)
+    answers: AssessmentInput
+    confidence: float = Field(0.75, ge=0.0, le=1.0)
+    secondaryDosha: Optional[str] = None
+    secondaryConfidence: Optional[float] = Field(None, ge=0.0, le=1.0)
+    keyTraits: List[str] = Field(default_factory=list, max_length=20)
+    predictionSource: PredictionSourceEnum = PredictionSourceEnum.API
+
+    @field_validator("dominantDosha", mode="before")
+    @classmethod
+    def normalize_dominant(cls, v: Any) -> Any:
+        return v.lower() if isinstance(v, str) else v
+
+    @field_validator("secondaryDosha")
+    @classmethod
+    def normalize_secondary(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or v == "":
+            return None
+        lowered = v.strip().lower()
+        if lowered not in {"vata", "pitta", "kapha"}:
+            raise ValueError("secondaryDosha must be 'vata', 'pitta', or 'kapha'")
+        return lowered
+
+
+class SaveAssessmentInput(SaveAssessmentBase):
+    pass
+
+
+class SaveGuestAssessmentInput(SaveAssessmentBase):
+    guestSessionId: str = Field(..., min_length=8, max_length=128)
+
+
+class ClaimGuestAssessmentInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    guestSessionId: str = Field(..., min_length=8, max_length=128)
+    assessmentId: str = Field(
+        ...,
+        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+    )
+
+
+class SymptomHistoryCreateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    symptoms: str = Field(..., min_length=3, max_length=2000)
+    doshaType: Optional[str] = Field(None)
+    additionalContext: Optional[str] = Field(None, max_length=1000)
+    aiResponse: Optional[str] = Field(None, max_length=50000)
+
+    @field_validator("symptoms")
+    @classmethod
+    def sanitize_and_validate_symptoms(cls, v: str) -> str:
+        cleaned = sanitize_text(v)
+        if len(cleaned) < 3:
+            raise ValueError("Symptoms description must be at least 3 characters long")
+        return cleaned
+
+    @field_validator("additionalContext")
+    @classmethod
+    def sanitize_context(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = sanitize_text(v)
+        return cleaned if cleaned else None
+
+    @field_validator("doshaType")
+    @classmethod
+    def validate_dosha_type(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or v == "":
+            return None
         allowed = {"vata", "pitta", "kapha", "tridosha", "Unknown"}
         if v not in allowed:
             raise ValueError(f"doshaType must be one of {allowed}")

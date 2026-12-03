@@ -8,7 +8,7 @@
  * Security model:
  * - guestSessionId is a random UUID generated at assessment time.
  * - It is used (together with assessmentId) to securely claim the DB row
- *   server-side via the claim_guest_assessment() Supabase function.
+ *   server-side via FastAPI's POST /assessments/claim endpoint.
  * - The cache is NOT treated as authoritative proof of ownership — only the
  *   DB claim function result is trusted.
  */
@@ -24,7 +24,7 @@ export interface GuestDoshaCache {
   version: number;
   /** Random UUID generated once per assessment session — used for secure DB claiming */
   guestSessionId: string;
-  /** Supabase row UUID — null until DB persistence succeeds */
+  /** Neon row UUID — null until DB persistence succeeds */
   assessmentId: string | null;
   primaryDosha: Dosha;
   confidence: number;
@@ -37,7 +37,7 @@ export interface GuestDoshaCache {
   kaphaScore: number;
   /** ISO timestamp of the assessment */
   timestamp: string;
-  /** True after the assessment was persisted to Supabase */
+  /** True after the assessment was persisted to Neon PostgreSQL */
   synced: boolean;
   /** True while a claim operation is in-flight to prevent double-claims */
   pendingClaim: boolean;
@@ -121,8 +121,8 @@ export function writeGuestCache(params: {
 }
 
 /**
- * Update an existing cache entry with the Supabase assessmentId after a
- * successful DB insert (for post-Migration-3 guest persistence).
+ * Update an existing cache entry with the Neon assessmentId after a
+ * successful DB insert.
  */
 export function markGuestCacheSynced(assessmentId: string): void {
   const cache = readGuestCache();

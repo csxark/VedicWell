@@ -95,7 +95,7 @@ const weeklyProgress = [
 ];
 
 const Dashboard = () => {
-  const { user, profile, loading } = useAuth();
+  const { user, session, profile, loading } = useAuth();
   const [latestAssessment, setLatestAssessment] = useState<UserDoshaRecord | null>(null);
   const [isCheckingAssessment, setIsCheckingAssessment] = useState(true);
 
@@ -110,7 +110,7 @@ const Dashboard = () => {
     let isCurrent = true;
     setIsCheckingAssessment(true);
 
-    fetchLatestUserDosha(user.id)
+    fetchLatestUserDosha(user.id, session?.access_token)
       .then((record) => {
         if (isCurrent) {
           setLatestAssessment(record);
@@ -127,7 +127,7 @@ const Dashboard = () => {
     return () => {
       isCurrent = false;
     };
-  }, [user?.id, loading]);
+  }, [user?.id, session?.access_token, loading]);
 
   if (!loading && !user) {
     return <Navigate to="/auth" replace />;

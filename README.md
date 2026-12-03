@@ -1,132 +1,92 @@
-# VedicWell — AI-Powered Ayurvedic Wellness Platform
+# VedicWell — Ayurvedic Dosha Assessment & Personalized Wellness Platform
 
-A production-grade Ayurvedic wellness platform combining ancient holistic health wisdom with modern machine learning inference, real-time consultation AI, and cloud persistence.
+VedicWell combines traditional Ayurvedic wisdom (Tridosha science) with an XGBoost machine learning classifier, Neon Managed Better Auth, and a FastAPI + Neon PostgreSQL backend to deliver personalized constitutional insights, lifestyle recommendations, and AI-assisted symptom guidance.
 
----
+## Features
 
-## 🌟 Key Features
+- **Ayurvedic Dosha Assessment**: 11-question constitutional intake evaluated by a trained XGBoost classifier (`POST /predict`) with automatic local Ayurvedic scoring fallback when offline.
+- **Seamless Guest-to-User Sync**: Complete an assessment as a guest (`POST /assessments/guest` + `guestDoshaCache`) and automatically claim ownership (`POST /assessments/claim`) when signing up or signing in.
+- **Neon Managed Better Auth**: Email/password registration, sign-in, session management, and short-lived EdDSA JWT issuance via `@neon/auth` (`VITE_NEON_AUTH_URL`).
+- **Personalized Wellness Dashboard**: View your Vata, Pitta, and Kapha breakdown, dietary recommendations, dinacharya rituals, herbal guidance, and assessment history (`GET /current-dosha`, `GET /recommendations`).
+- **AI Symptom Checker**: Streaming SSE Ayurvedic guidance (`POST /symptom-checker`) via FastAPI with consultation history persisted per user in Neon PostgreSQL (`GET/POST /symptom-history`).
+- **Ayurvedic Knowledge Base**: Curated Tridosha, Agni, seasonal regimen, and food compatibility reference library.
 
-- **XGBoost ML Dosha Assessment**: 11 clinical assessment questions analyzed via an XGBoost classification model hosted on Railway Cloud, providing primary & secondary Dosha constitution scores and key trait insights.
-- **Zero-Barrier Guest Assessment**: Unauthenticated visitors can complete the assessment freely. Results are securely cached and synchronized to their permanent account upon signing up or logging in.
-- **Dynamic Personalized Dashboard**: Daily Ayurvedic lifestyle rituals, dietary recommendations, herbal guidance, and yoga/pranayama practices adapted dynamically to your dominant and secondary Dosha.
-- **AI Symptom Checker**: Integrated consultation chatbot powered by Google Gemini via Supabase Edge Functions, delivering personalized holistic guidance aligned with your constitution.
-- **Dual-Strategy Persistence & Cold-Start Resilience**: Seamless retry mechanisms, rule-based fallback heuristics, and automated Railway cold-boot waking logic to ensure zero user disruption.
-
----
-
-## 🏗️ Technology Architecture
+## Architecture
 
 ```
-                    ┌─────────────────────────────────────────┐
-                    │      Railway Cloud (FastAPI Service)     │
-                    │                                         │
-                    │  • Python 3.12 + FastAPI + Uvicorn      │
-                    │  • Trained XGBoost Classifier           │
-                    │  • /predict, /health, /current-dosha,   │
-                    │    /recommendations                     │
-                    └────────────────────┬────────────────────┘
-                                         ▲
-                                         │ REST + Supabase JWT
-                                         ▼
-┌────────────────────────────────────────┴─────────────────────────────────────────┐
-│                           Client Web App (React 18)                              │
-│                                                                                  │
-│  • TypeScript, Vite, TailwindCSS, shadcn/ui, Framer Motion                       │
-│  • guestDoshaCache (versioned local storage + claim state management)            │
-│  • doshaService (Supabase direct persistence + profile synchronizer)             │
-│  • doshaApi (ML client with cold-start awakening & local fallback)               │
-└────────────────────────────────────────┬─────────────────────────────────────────┘
-                                         ▲
-                                         │ Supabase Client SDK
-                                         ▼
-                    ┌─────────────────────────────────────────┐
-                    │             Supabase Cloud              │
-                    │                                         │
-                    │  • PostgreSQL with Row Level Security   │
-                    │  • claim_guest_assessment() RPC         │
-                    │  • Auth & User Management               │
-                    │  • Edge Functions (Symptom Checker)     │
-                    └─────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────┐
+│                     VedicWell Client (React + TypeScript + Vite)           │
+│  • AuthContext + authClient (@neon/auth + BetterAuthReactAdapter)          │
+│  • doshaService / doshaApi (FastAPI client with Bearer EdDSA JWT)          │
+│  • SymptomChecker (SSE consumer -> FastAPI POST /symptom-checker)          │
+│  • guestDoshaCache (localStorage temporary cache pre-authentication)       │
+└──────────────────┬───────────────────────────────────┬─────────────────────┘
+                   │ Auth + JWT (`set-auth-jwt`)       │ REST + Bearer JWT
+                   ▼                                   ▼
+┌──────────────────────────────────┐   ┌─────────────────────────────────────┐
+│    Neon Managed Better Auth      │   │     FastAPI Backend (Railway)       │
+│  • neon_auth schema (PG 18)      │   │  • PyJWT + PyJWKClient (JWKS EdDSA) │
+│  • Email + password sessions     │   │  • Identity mapping & legacy linker │
+│  • /.well-known/jwks.json        │   │  • XGBoost dosha_model.pkl + /recs  │
+└──────────────────────────────────┘   │  • asyncpg pooled & RLS context     │
+                                       │  • POST /symptom-checker SSE proxy  │
+                                       └──────────────────┬──────────────────┘
+                                                          │ SQL + RLS (`app.current_user_id`)
+                                                          ▼
+                                       ┌─────────────────────────────────────┐
+                                       │      Neon PostgreSQL (Primary DB)   │
+                                       │  • profiles, dosha_assessments      │
+                                       │  • symptom_history, user_engagement │
+                                       │  • user_identity_mappings           │
+                                       └─────────────────────────────────────┘
 ```
 
----
+## Quick Start (Local Development)
 
-## 🚀 Quick Start Guide
+### 1. Frontend Setup
 
-### 1. Prerequisites
-- Node.js 18+ and npm
-- Python 3.10+ (for backend development)
-
-### 2. Frontend Setup
 ```bash
-# Clone the repository
-git clone https://github.com/csxark/pbl_project.git
-cd pbl_project
-
-# Install dependencies
+# Install Node dependencies
 npm install
 
-# Set environment variables
+# Copy environment template and configure:
+#   VITE_NEON_AUTH_URL (from `neon deploy`)
+#   VITE_DOSHA_API_URL=http://localhost:8000
 cp .env.example .env
-# Edit .env with your Supabase credentials and backend API URL
 
-# Start frontend dev server
+# Run unit tests & development server
+npm test
 npm run dev
 ```
 
-### 3. Backend (FastAPI ML Service) Setup
+### 2. Backend Setup (FastAPI + Neon PostgreSQL)
+
 ```bash
 cd backend
-
-# Create virtual environment
-python -m venv venv
-# Windows:
-.\.venv\Scripts\Activate.ps1
-# Linux/macOS:
-source venv/bin/activate
-
-# Install dependencies
+python -m venv .venv
+# Activate venv (Windows: .venv\Scripts\activate | Linux/macOS: source .venv/bin/activate)
 pip install -r requirements.txt
 
-# Start backend server
-uvicorn main:app --reload --port 8000
-```
+# Apply Neon PostgreSQL schema migrations (requires DATABASE_URL_UNPOOLED or DATABASE_URL_DIRECT)
+python db_migrator.py --migrate
 
----
-
-## 🧪 Testing
-
-### Frontend Tests (Vitest)
-```bash
-npm test
-```
-Runs 30 unit and integration tests covering:
-- Assessment question schema validation
-- Heuristic scoring accuracy for Vata, Pitta, and Kapha
-- Guest cache lifecycle, staleness expiration, and idempotency
-
-### Backend Tests (Pytest)
-```bash
-cd backend
+# Run backend unit tests
 pytest test_main.py -v
+
+# Start FastAPI locally
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
-Runs 11 test suites covering:
-- XGBoost prediction accuracy and edge case inputs
-- Rule-based fallback handling
-- Healthcheck and model readiness
-- CORS preflight handlers
-- Authenticated `/current-dosha` and `/recommendations` endpoints
 
----
+## Documentation
 
-## 🚢 Deployment Documentation
-
-Detailed deployment procedures, environment variable references, and operational runbooks are available in the `docs/` directory:
 - [API Contract](docs/API_CONTRACT.md)
-- [Integration Plan & Audit](docs/INTEGRATION_PLAN.md)
-- [Deployment & Operations Guide](docs/DEPLOYMENT_AND_TESTING.md)
+- [Deployment & Testing Guide](docs/DEPLOYMENT_AND_TESTING.md)
+- [Integration & Architecture Reference](docs/INTEGRATION_PLAN.md)
+- [Neon-Native Architecture & Migration Reports](docs/database/neon-native-architecture.md)
 
----
+## Tech Stack
 
-## 📄 License
-This project is for educational and wellness purposes.
+- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, `@neon/auth`, Vitest
+- **Backend**: Python 3.12, FastAPI, Uvicorn, Pydantic v2, `asyncpg`, `PyJWT` (`cryptography`), `httpx`, XGBoost / scikit-learn
+- **Auth & Database**: Neon Managed Better Auth, Neon PostgreSQL 18 (PgBouncer pooled + direct unpooled migrations)
+- **Hosting**: Railway (`backend/Procfile`) + Vercel/Static Hosting (Vite frontend)

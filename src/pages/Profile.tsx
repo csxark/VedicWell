@@ -15,7 +15,8 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/landing/Footer";
 import { LotusIcon } from "@/components/icons/SacredIcons";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { authClient } from "@/lib/authClient";
+import { fetchAssessmentHistoryApi, fetchSymptomHistoryApi } from "@/lib/doshaApi";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { ProfileUpdateSchema, sanitizeText } from "@/lib/validation/schemas";
@@ -53,7 +54,7 @@ interface EngagementStats {
 }
 
 const Profile = () => {
-  const { user, profile, loading, signOut, updateProfile } = useAuth();
+  const { user, session, profile, loading, signOut, updateProfile, refreshSession } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   
@@ -66,6 +67,9 @@ const Profile = () => {
 
   const [resendCooldown, setResendCooldown] = useState(0);
   const [isResendingEmail, setIsResendingEmail] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
 
   useEffect(() => {
     const checkCooldown = () => {
@@ -101,44 +105,35 @@ const Profile = () => {
   }, [profile]);
 
   useEffect(() => {
-    if (user) {
+    if (user && session?.access_token) {
       fetchUserData();
     }
-  }, [user]);
+  }, [user, session?.access_token]);
 
   const fetchUserData = async () => {
-    if (!user) return;
+    if (!user || !session?.access_token) return;
 
-    const { data: assessmentData } = await supabase
-      .from("dosha_assessments")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+    let assessmentData: DoshaAssessment[] = [];
+    let symptomData: SymptomRecord[] = [];
 
-    if (assessmentData) {
+    try {
+      const [assessmentsRes, symptomsRes] = await Promise.all([
+        fetchAssessmentHistoryApi(session.access_token, true),
+        fetchSymptomHistoryApi(session.access_token),
+      ]);
+      assessmentData = assessmentsRes;
+      symptomData = symptomsRes;
       setAssessments(assessmentData);
-    }
-
-    const { data: symptomData } = await supabase
-      .from("symptom_history")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
-
-    if (symptomData) {
       setSymptomHistory(symptomData);
+    } catch (err) {
+      console.error("Failed to fetch profile history:", err);
     }
-
-    const { count: engagementCount } = await supabase
-      .from("user_engagement")
-      .select("*", { count: "exact", head: true })
-      .eq("user_id", user.id);
 
     setEngagementStats({
-      totalAssessments: assessmentData?.length || 0,
-      totalSymptomChecks: symptomData?.length || 0,
-      memberSince: user.created_at || "",
-      lastActivity: assessmentData?.[0]?.created_at || symptomData?.[0]?.created_at || user.created_at || "",
+      totalAssessments: assessmentData.length,
+      totalSymptomChecks: symptomData.length,
+      memberSince: user.createdAt || "",
+      lastActivity: assessmentData[0]?.created_at || symptomData[0]?.created_at || user.createdAt || "",
     });
   };
 
@@ -197,17 +192,18 @@ const Profile = () => {
 
     setIsResendingEmail(true);
     try {
-      const { error } = await supabase.auth.resend({
-        type: "signup",
+      const { error } = await authClient.emailOtp.sendVerificationOtp({
         email: user.email,
+        type: "email-verification",
       });
       if (error) {
         toast({
-          title: "Could not send verification",
+          title: "Could not send verification code",
           description: error.message,
           variant: "destructive",
         });
       } else {
+        setOtpSent(true);
         localStorage.setItem(STORAGE_KEY_LAST_RESEND, Date.now().toString());
         setResendCooldown(RESEND_COOLDOWN_SECS);
 
@@ -219,18 +215,52 @@ const Profile = () => {
         } catch {}
 
         toast({
-          title: "Verification email sent",
-          description: "Please check your inbox and click the link to confirm your email.",
+          title: "Verification code sent",
+          description: "Check your inbox and enter the 6-digit verification code below.",
         });
       }
     } catch (err) {
       toast({
         title: "Error",
-        description: err instanceof Error ? err.message : "Failed to send email",
+        description: err instanceof Error ? err.message : "Failed to send verification code",
         variant: "destructive",
       });
     } finally {
       setIsResendingEmail(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!user?.email || !otpCode.trim()) return;
+    setIsVerifyingOtp(true);
+    try {
+      const { error } = await authClient.emailOtp.verifyEmail({
+        email: user.email,
+        otp: otpCode.trim(),
+      });
+      if (error) {
+        toast({
+          title: "Verification failed",
+          description: error.message || "Invalid or expired verification code.",
+          variant: "destructive",
+        });
+      } else {
+        await refreshSession();
+        setOtpCode("");
+        setOtpSent(false);
+        toast({
+          title: "Email verified!",
+          description: "Your email address is now verified.",
+        });
+      }
+    } catch (err) {
+      toast({
+        title: "Verification failed",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsVerifyingOtp(false);
     }
   };
 
@@ -300,7 +330,7 @@ const Profile = () => {
           </motion.div>
 
           {/* Email Verification Warning Banner */}
-          {user && !user.email_confirmed_at && (
+          {user && !user.emailVerified && (
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -599,7 +629,7 @@ const Profile = () => {
                         <ShieldCheck className="w-5 h-5 text-secondary" />
                         Email Verification
                       </CardTitle>
-                      {user?.email_confirmed_at ? (
+                      {user?.emailVerified ? (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 dark:bg-card border border-emerald-500/20 dark:border-emerald-700/30">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           Verified
@@ -612,37 +642,60 @@ const Profile = () => {
                       )}
                     </div>
                     <CardDescription>
-                      {user?.email_confirmed_at
+                      {user?.emailVerified
                         ? "Your email address is verified. Your account and health records are secured."
                         : "Verify your email to guarantee permanent access to your Ayurvedic health records."}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {!user?.email_confirmed_at && (
+                    {!user?.emailVerified && (
                       <div className="p-4 rounded-xl bg-amber-500/10 dark:bg-card border border-amber-500/20 dark:border-amber-700/30 text-xs text-amber-800 dark:text-amber-300 leading-relaxed space-y-2">
                         <p>
-                          A confirmation link was sent to <strong>{user?.email}</strong>. Clicking it confirms your identity and enables account recovery if you ever forget your password.
+                          Request a 6-digit verification code for <strong>{user?.email}</strong> to confirm your identity and enable account recovery.
                         </p>
                         <p className="text-muted-foreground">
-                          Rate limit: up to 5 emails per hour, with a 60-second cooldown between requests.
+                          Rate limit: up to 5 requests per hour, with a 60-second cooldown between requests.
                         </p>
                       </div>
                     )}
 
-                    {!user?.email_confirmed_at && (
-                      <Button
-                        variant="outline"
-                        onClick={handleResendVerification}
-                        disabled={isResendingEmail || resendCooldown > 0}
-                        className="gap-2"
-                      >
-                        <Mail className="w-4 h-4 text-secondary" />
-                        {isResendingEmail
-                          ? "Sending..."
-                          : resendCooldown > 0
-                          ? `Resend in ${resendCooldown}s`
-                          : "Resend Verification Email"}
-                      </Button>
+                    {!user?.emailVerified && (
+                      <div className="space-y-3">
+                        <Button
+                          variant="outline"
+                          onClick={handleResendVerification}
+                          disabled={isResendingEmail || resendCooldown > 0}
+                          className="gap-2"
+                        >
+                          <Mail className="w-4 h-4 text-secondary" />
+                          {isResendingEmail
+                            ? "Sending..."
+                            : resendCooldown > 0
+                            ? `Resend in ${resendCooldown}s`
+                            : otpSent
+                            ? "Resend Verification Code"
+                            : "Send Verification Code"}
+                        </Button>
+
+                        {otpSent && (
+                          <div className="flex items-center gap-2 max-w-sm">
+                            <Input
+                              placeholder="Enter 6-digit code"
+                              value={otpCode}
+                              onChange={(e) => setOtpCode(e.target.value)}
+                              maxLength={12}
+                              className="bg-background/50"
+                            />
+                            <Button
+                              variant="saffron"
+                              onClick={handleVerifyOtp}
+                              disabled={isVerifyingOtp || !otpCode.trim()}
+                            >
+                              {isVerifyingOtp ? "Verifying..." : "Verify"}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </CardContent>
                 </Card>

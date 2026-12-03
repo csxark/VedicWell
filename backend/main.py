@@ -1,6 +1,10 @@
-from fastapi import FastAPI, HTTPException, Request, Header
+from contextlib import asynccontextmanager
+import hmac
+from fastapi import FastAPI, HTTPException, Request, Header, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+import asyncpg
+import httpx
 import joblib
 import numpy as np
 import pandas as pd
@@ -11,10 +15,56 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
-from schemas import AssessmentInput, PredictionResponse
+from auth import get_neon_auth_jwks_url, verify_neon_jwt
+from db import close_db_pool, get_pooled_database_url, init_db_pool
+from db_migrator import check_schema, get_database_url, run_migrations
+import repositories as repo
+from schemas import (
+    AssessmentInput,
+    ClaimGuestAssessmentInput,
+    PredictionResponse,
+    ProfileUpdateInput,
+    SaveAssessmentInput,
+    SaveGuestAssessmentInput,
+    SymptomCheckerInput,
+    SymptomHistoryCreateInput,
+)
+
+RATE_LIMIT_PREDICT = os.getenv("RATE_LIMIT_PREDICT", "30/minute")
+RATE_LIMIT_USER_ENDPOINTS = os.getenv("RATE_LIMIT_USER_ENDPOINTS", "60/minute")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Manage Neon asyncpg pool lifecycle and startup schema verification."""
+    try:
+        pool = await init_db_pool()
+        if pool is not None:
+            print("Neon PostgreSQL connection pool initialized.")
+    except Exception as exc:
+        print(f"Startup Neon pool initialization notice: {exc}")
+
+    try:
+        if get_database_url():
+            status = await check_schema()
+            if status.get("all_ready"):
+                print("Neon schema check: All required tables and functions are verified.")
+            else:
+                print("Missing Neon schema elements detected. Executing auto-migrations via direct URL...")
+                migration_result = await run_migrations()
+                print("Auto-migration result:", migration_result)
+        else:
+            print("Notice: DATABASE_URL / DATABASE_URL_DIRECT not set; database persistence disabled until configured.")
+    except Exception as exc:
+        print(f"Startup database check notice: {exc}")
+
+    yield
+
+    await close_db_pool()
+
 
 limiter = Limiter(key_func=get_remote_address)
-app = FastAPI(title="Dosha Prediction AI API", version="1.0.0")
+app = FastAPI(title="Dosha Prediction AI API", version="1.1.0", lifespan=lifespan)
 app.state.limiter = limiter
 
 
@@ -292,86 +342,61 @@ DOSHA_RECOMMENDATIONS = {
 }
 
 # ---------------------------------------------------------------------------
-# Supabase client for authenticated endpoints
+# Auth verification (Neon Managed Better Auth JWKS) & Neon DB identity mapping
 # ---------------------------------------------------------------------------
-_supabase_url = os.getenv("SUPABASE_URL", "")
-_supabase_service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+
+
+async def _get_auth_user(authorization: str) -> dict:
+    """
+    Validate a Neon Managed Better Auth JWT via JWKS and resolve the internal
+    application user UUID (`app_user_id`) via Neon identity mapping.
+    """
+    claims = await verify_neon_jwt(authorization)
+    neon_uid = claims["sub"]
+    email = claims.get("email")
+    email_verified = bool(claims.get("emailVerified") or claims.get("email_verified"))
+
+    try:
+        identity = await repo.resolve_or_link_identity(
+            neon_auth_user_id=neon_uid,
+            email=email,
+            email_verified=email_verified,
+        )
+    except Exception as exc:
+        _raise_db_http_error(exc)
+
+    return {
+        "id": identity["app_user_id"],
+        "neon_auth_user_id": neon_uid,
+        "linking_status": identity["linking_status"],
+        "email": email,
+        "email_verified": email_verified,
+        "user_metadata": {"full_name": claims.get("name")},
+    }
 
 
 async def _get_user_id_from_token(authorization: str) -> str:
-    """
-    Validate a Supabase JWT and return the user's UUID.
-    Uses Supabase Admin API to avoid local key verification complexity.
-    Raises HTTPException(401) if the token is invalid or missing.
-    """
-    import httpx
-
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Authorization header required")
-
-    token = authorization[7:]
-
-    if not _supabase_url or not _supabase_service_key:
-        # Cannot verify — return a placeholder that indicates auth is not configured
-        raise HTTPException(
-            status_code=503,
-            detail="Supabase credentials not configured on this service",
-        )
-
-    try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.get(
-                f"{_supabase_url}/auth/v1/user",
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "apikey": _supabase_service_key,
-                },
-            )
-        if resp.status_code != 200:
-            raise HTTPException(status_code=401, detail="Invalid or expired token")
-        user_data = resp.json()
-        require_verification = os.getenv("REQUIRE_EMAIL_VERIFICATION", "false").lower() in ("true", "1", "yes")
-        if require_verification and not user_data.get("email_confirmed_at"):
-            raise HTTPException(
-                status_code=403,
-                detail="Email verification required. Please verify your email before accessing this resource.",
-            )
-        return user_data["id"]
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=401, detail=f"Token verification failed: {exc}")
+    """Validate a Neon Auth JWT and return the mapped internal application UUID."""
+    user_data = await _get_auth_user(authorization)
+    return user_data["id"]
 
 
 async def _fetch_latest_assessment(user_id: str) -> Optional[dict]:
-    """Fetch the latest completed dosha_assessment row for a user via Supabase REST API."""
-    import httpx
+    """Fetch the latest completed dosha_assessment row for a user from Neon PostgreSQL."""
+    return await repo.fetch_latest_completed_assessment(user_id)
 
-    if not _supabase_url or not _supabase_service_key:
-        return None
 
-    try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.get(
-                f"{_supabase_url}/rest/v1/dosha_assessments",
-                headers={
-                    "apikey": _supabase_service_key,
-                    "Authorization": f"Bearer {_supabase_service_key}",
-                    "Accept": "application/json",
-                },
-                params={
-                    "user_id": f"eq.{user_id}",
-                    "status": "eq.completed",
-                    "order": "created_at.desc",
-                    "limit": "1",
-                },
-            )
-        if resp.status_code == 200:
-            rows = resp.json()
-            return rows[0] if rows else None
-    except Exception as exc:
-        print(f"Supabase fetch error: {exc}")
-    return None
+def _raise_db_http_error(exc: Exception) -> None:
+    """Translate database/pool exceptions into safe HTTP responses without leaking secrets."""
+    if isinstance(exc, RuntimeError) and "DATABASE_URL" in str(exc):
+        raise HTTPException(status_code=503, detail="Database is not configured on this service")
+    if isinstance(exc, asyncpg.CheckViolationError):
+        raise HTTPException(status_code=422, detail="Input failed database validation constraints")
+    if isinstance(exc, asyncpg.PostgresError):
+        print(f"Neon PostgreSQL error: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=500, detail="Database operation failed")
+    print(f"Unexpected database error: {exc}")
+    raise HTTPException(status_code=500, detail="Database operation failed")
 
 # ---------------------------------------------------------------------------
 # Encoding / prediction helpers
@@ -496,7 +521,7 @@ def get_key_traits(data: AssessmentInput, primary_dosha: str) -> list[str]:
 # ---------------------------------------------------------------------------
 
 @app.post("/predict", response_model=PredictionResponse)
-@limiter.limit("30/minute")
+@limiter.limit(RATE_LIMIT_PREDICT)
 async def predict_dosha(request: Request, data: AssessmentInput):
     global model, feature_columns
     try:
@@ -534,19 +559,25 @@ async def health():
         "status": "ok",
         "model_loaded": model is not None,
         "feature_columns_loaded": feature_columns is not None,
+        "database_configured": bool(get_pooled_database_url()),
+        "auth_configured": bool(get_neon_auth_jwks_url()),
     }
 
 
 @app.get("/current-dosha")
-@limiter.limit("60/minute")
+@limiter.limit(RATE_LIMIT_USER_ENDPOINTS)
 async def current_dosha(request: Request, authorization: Optional[str] = Header(None)):
     """
-    Return the authenticated user's most recent completed dosha assessment.
-    Requires a valid Supabase JWT in the Authorization header.
+    Return the authenticated user's most recent completed dosha assessment from Neon.
+    Requires a valid Neon Managed Better Auth JWT in the Authorization header.
     """
     user_id = await _get_user_id_from_token(authorization or "")
 
-    row = await _fetch_latest_assessment(user_id)
+    try:
+        row = await _fetch_latest_assessment(user_id)
+    except Exception as exc:
+        _raise_db_http_error(exc)
+
     if not row:
         raise HTTPException(status_code=404, detail="No completed assessment found")
 
@@ -572,16 +603,20 @@ async def current_dosha(request: Request, authorization: Optional[str] = Header(
 
 
 @app.get("/recommendations")
-@limiter.limit("60/minute")
+@limiter.limit(RATE_LIMIT_USER_ENDPOINTS)
 async def recommendations(request: Request, authorization: Optional[str] = Header(None)):
     """
     Return personalized Ayurvedic recommendations for the authenticated user
-    based on their most recent completed dosha assessment.
-    Requires a valid Supabase JWT in the Authorization header.
+    based on their most recent completed dosha assessment in Neon.
+    Requires a valid Neon Managed Better Auth JWT in the Authorization header.
     """
     user_id = await _get_user_id_from_token(authorization or "")
 
-    row = await _fetch_latest_assessment(user_id)
+    try:
+        row = await _fetch_latest_assessment(user_id)
+    except Exception as exc:
+        _raise_db_http_error(exc)
+
     if not row:
         raise HTTPException(status_code=404, detail="No completed assessment found")
 
@@ -599,40 +634,293 @@ async def recommendations(request: Request, authorization: Optional[str] = Heade
 
 
 # ---------------------------------------------------------------------------
-# Database schema verification & auto-migration
+# Controlled Neon PostgreSQL Data Access Endpoints (Profiles, Assessments, Symptoms)
 # ---------------------------------------------------------------------------
-from db_migrator import check_schema, run_migrations, get_database_url
 
+@app.get("/profile")
+@limiter.limit(RATE_LIMIT_USER_ENDPOINTS)
+async def get_profile(request: Request, authorization: Optional[str] = Header(None)):
+    """Fetch (or auto-provision) the authenticated user's profile from Neon."""
+    user_data = await _get_auth_user(authorization or "")
+    user_id = user_data["id"]
+    full_name = (user_data.get("user_metadata") or {}).get("full_name")
 
-@app.on_event("startup")
-async def startup_db_check():
-    """
-    Check if Supabase schema is present. If direct PostgreSQL connection is
-    configured (DATABASE_URL) and tables are missing, automatically execute
-    migrations so all tables and functions exist before handling traffic.
-    """
     try:
-        status = await check_schema()
-        if status.get("all_ready"):
-            print("Supabase schema check: All required tables and functions are verified.")
-        else:
-            db_url = get_database_url()
-            if db_url:
-                print("Missing schema elements detected. Executing auto-migrations via DATABASE_URL...")
-                migration_result = await run_migrations(db_url)
-                print("Auto-migration result:", migration_result)
-            else:
-                print("Notice: Supabase schema is missing elements, and direct DATABASE_URL is not set.")
-                print("To create tables, execute supabase/migrations/all_in_one_setup.sql in the Supabase SQL editor.")
+        return await repo.get_or_create_profile(user_id, default_full_name=full_name)
     except Exception as exc:
-        print(f"Startup database check notice: {exc}")
+        _raise_db_http_error(exc)
+
+
+@app.put("/profile")
+@limiter.limit(RATE_LIMIT_USER_ENDPOINTS)
+async def update_user_profile(
+    request: Request,
+    payload: ProfileUpdateInput,
+    authorization: Optional[str] = Header(None),
+):
+    """Update the authenticated user's profile in Neon."""
+    user_data = await _get_auth_user(authorization or "")
+    user_id = user_data["id"]
+    full_name = (user_data.get("user_metadata") or {}).get("full_name")
+
+    try:
+        return await repo.update_profile(user_id, payload, default_full_name=full_name)
+    except Exception as exc:
+        _raise_db_http_error(exc)
+
+
+@app.post("/assessments")
+@limiter.limit(RATE_LIMIT_USER_ENDPOINTS)
+async def create_user_assessment(
+    request: Request,
+    payload: SaveAssessmentInput,
+    authorization: Optional[str] = Header(None),
+):
+    """Persist an authenticated Dosha assessment and sync profile percentages in Neon."""
+    user_data = await _get_auth_user(authorization or "")
+    user_id = user_data["id"]
+    full_name = (user_data.get("user_metadata") or {}).get("full_name")
+
+    try:
+        assessment_id = await repo.save_user_assessment(
+            user_id,
+            payload,
+            default_full_name=full_name,
+        )
+        return {"id": assessment_id, "saved": True}
+    except Exception as exc:
+        _raise_db_http_error(exc)
+
+
+@app.post("/assessments/guest")
+@limiter.limit(RATE_LIMIT_PREDICT)
+async def create_guest_assessment(request: Request, payload: SaveGuestAssessmentInput):
+    """Persist an unauthenticated guest assessment in Neon (returns only generated ID)."""
+    try:
+        assessment_id = await repo.save_guest_assessment(payload)
+        return {"id": assessment_id, "saved": True}
+    except Exception as exc:
+        _raise_db_http_error(exc)
+
+
+@app.post("/assessments/claim")
+@limiter.limit(RATE_LIMIT_USER_ENDPOINTS)
+async def claim_guest_assessment_endpoint(
+    request: Request,
+    payload: ClaimGuestAssessmentInput,
+    authorization: Optional[str] = Header(None),
+):
+    """Atomically claim an unclaimed guest assessment for the authenticated user."""
+    user_id = await _get_user_id_from_token(authorization or "")
+
+    try:
+        return await repo.claim_guest_assessment(user_id, payload)
+    except Exception as exc:
+        _raise_db_http_error(exc)
+
+
+@app.get("/assessments/latest")
+@limiter.limit(RATE_LIMIT_USER_ENDPOINTS)
+async def get_latest_assessment(request: Request, authorization: Optional[str] = Header(None)):
+    """Return the authenticated user's latest completed assessment (or null)."""
+    user_id = await _get_user_id_from_token(authorization or "")
+
+    try:
+        row = await repo.fetch_latest_completed_assessment(user_id)
+        return {"assessment": row}
+    except Exception as exc:
+        _raise_db_http_error(exc)
+
+
+@app.get("/assessments/history")
+@limiter.limit(RATE_LIMIT_USER_ENDPOINTS)
+async def get_assessment_history(
+    request: Request,
+    includeIncomplete: bool = Query(False),
+    authorization: Optional[str] = Header(None),
+):
+    """Return all assessments for the authenticated user ordered newest-first."""
+    user_id = await _get_user_id_from_token(authorization or "")
+
+    try:
+        rows = await repo.fetch_assessment_history(user_id, include_incomplete=includeIncomplete)
+        return {"assessments": rows}
+    except Exception as exc:
+        _raise_db_http_error(exc)
+
+
+@app.get("/symptom-history")
+@limiter.limit(RATE_LIMIT_USER_ENDPOINTS)
+async def get_symptom_history(request: Request, authorization: Optional[str] = Header(None)):
+    """Return the authenticated user's AI symptom checker consultation history."""
+    user_id = await _get_user_id_from_token(authorization or "")
+
+    try:
+        rows = await repo.fetch_symptom_history(user_id)
+        return {"records": rows}
+    except Exception as exc:
+        _raise_db_http_error(exc)
+
+
+@app.post("/symptom-history")
+@limiter.limit(RATE_LIMIT_USER_ENDPOINTS)
+async def save_symptom_history(
+    request: Request,
+    payload: SymptomHistoryCreateInput,
+    authorization: Optional[str] = Header(None),
+):
+    """Persist an AI symptom checker consultation record for the authenticated user."""
+    user_id = await _get_user_id_from_token(authorization or "")
+
+    try:
+        record_id = await repo.create_symptom_record(user_id, payload)
+        return {"id": record_id, "saved": True}
+    except Exception as exc:
+        _raise_db_http_error(exc)
+
+
+AYURVEDIC_SYSTEM_PROMPT = """You are an expert Ayurvedic wellness advisor with deep knowledge of traditional Indian medicine, the three doshas (Vata, Pitta, Kapha), and holistic health practices.
+
+When a user describes their symptoms and dosha type, provide:
+
+1. **Ayurvedic Analysis**: Explain how the symptoms relate to dosha imbalances based on traditional Ayurvedic principles.
+
+2. **Dietary Recommendations**: Suggest specific foods, spices, and dietary habits that can help restore balance. Include:
+   - Foods to favor
+   - Foods to avoid
+   - Beneficial spices and herbs
+   - Optimal meal timing
+
+3. **Lifestyle Practices**: Recommend daily routines (dinacharya) and practices:
+   - Morning rituals
+   - Exercise suggestions (yoga asanas, pranayama)
+   - Self-care practices (abhyanga, etc.)
+   - Sleep hygiene
+
+4. **Herbal Remedies**: Suggest traditional Ayurvedic herbs and formulations that may help (with clear disclaimer that these are suggestions, not medical prescriptions).
+
+5. **Mind-Body Connection**: Address the emotional/mental aspects related to the symptoms from an Ayurvedic perspective.
+
+IMPORTANT GUIDELINES:
+- Always emphasize that your advice is for educational purposes and does not replace professional medical consultation
+- Be respectful of the ancient wisdom while making it accessible and practical
+- Consider the person's specific dosha constitution when giving personalized advice
+- Use Sanskrit terms with English explanations where appropriate
+- Keep responses warm, supportive, and encouraging
+- Format your response with clear sections using markdown
+
+If symptoms seem serious or indicate a medical emergency, strongly advise seeking immediate professional medical care."""
+
+
+@app.post("/symptom-checker")
+@limiter.limit(RATE_LIMIT_PREDICT)
+async def symptom_checker_stream(
+    request: Request,
+    payload: SymptomCheckerInput,
+    authorization: Optional[str] = Header(None),
+):
+    """
+    Stream personalized Ayurvedic guidance for symptoms via SSE (`text/event-stream`).
+    Replaces the legacy Supabase Edge Function. If Authorization Bearer token is
+    supplied, validates the Neon Auth JWT strictly before calling the AI provider.
+    """
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > 51200:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Payload too large. Maximum size is 50KB.",
+                )
+        except ValueError:
+            pass
+
+    require_auth = os.getenv("SYMPTOM_CHECKER_REQUIRE_AUTH", "false").lower() in ("true", "1", "yes")
+    if authorization or require_auth:
+        await verify_neon_jwt(authorization or "")
+
+    api_key = os.getenv("LOVABLE_API_KEY") or os.getenv("AI_GATEWAY_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=500, detail="AI service is not configured")
+
+    gateway_url = os.getenv(
+        "AI_GATEWAY_URL",
+        "https://ai.gateway.lovable.dev/v1/chat/completions",
+    )
+    ai_model = os.getenv("AI_MODEL", "google/gemini-3-flash-preview")
+
+    user_message = (
+        f"\nMy Dosha Type: {payload.doshaType}\n\n"
+        f"My Symptoms:\n{payload.symptoms}\n\n"
+        f"{f'Additional Context: {payload.additionalContext}' if payload.additionalContext else ''}\n\n"
+        "Please provide personalized Ayurvedic recommendations based on my dosha type and symptoms.\n"
+    )
+
+    client = httpx.AsyncClient(timeout=60.0)
+    try:
+        req = client.build_request(
+            "POST",
+            gateway_url,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": ai_model,
+                "messages": [
+                    {"role": "system", "content": AYURVEDIC_SYSTEM_PROMPT},
+                    {"role": "user", "content": user_message},
+                ],
+                "stream": True,
+            },
+        )
+        upstream = await client.send(req, stream=True)
+    except Exception as exc:
+        await client.aclose()
+        raise HTTPException(status_code=502, detail=f"Failed to connect to AI service: {exc}")
+
+    if upstream.status_code != 200:
+        try:
+            await upstream.aread()
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+        if upstream.status_code == 429:
+            raise HTTPException(status_code=429, detail="Rate limit exceeded. Please try again in a moment.")
+        if upstream.status_code == 402:
+            raise HTTPException(status_code=402, detail="AI service quota exceeded. Please try again later.")
+        raise HTTPException(status_code=502, detail="Failed to get AI response")
+
+    async def event_stream():
+        try:
+            async for chunk in upstream.aiter_bytes():
+                if chunk:
+                    yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# Database schema verification & admin migrations
+# ---------------------------------------------------------------------------
 
 
 def _require_admin_auth(
     authorization: Optional[str] = Header(None),
     x_admin_secret: Optional[str] = Header(None, alias="X-Admin-Secret"),
 ):
-    admin_secret = os.getenv("ADMIN_SECRET") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    admin_secret = os.getenv("ADMIN_SECRET")
     if not admin_secret:
         raise HTTPException(
             status_code=503,
@@ -644,7 +932,7 @@ def _require_admin_auth(
     elif authorization and authorization.startswith("Bearer "):
         token = authorization[7:]
 
-    if not token or token != admin_secret:
+    if not token or not hmac.compare_digest(token, admin_secret):
         raise HTTPException(status_code=401, detail="Invalid or missing admin credentials")
 
 
@@ -653,7 +941,7 @@ async def db_status(
     authorization: Optional[str] = Header(None),
     x_admin_secret: Optional[str] = Header(None, alias="X-Admin-Secret"),
 ):
-    """Return the verification status of all required Supabase tables, columns, and functions."""
+    """Return the verification status of all required Neon PostgreSQL tables, columns, and functions."""
     _require_admin_auth(authorization, x_admin_secret)
     return await check_schema()
 
@@ -663,7 +951,7 @@ async def trigger_migrations(
     authorization: Optional[str] = Header(None),
     x_admin_secret: Optional[str] = Header(None, alias="X-Admin-Secret"),
 ):
-    """Execute migrations on demand using DATABASE_URL."""
+    """Execute Neon schema migrations on demand using DATABASE_URL_DIRECT / DATABASE_URL."""
     _require_admin_auth(authorization, x_admin_secret)
     result = await run_migrations()
     if not result.get("success"):
