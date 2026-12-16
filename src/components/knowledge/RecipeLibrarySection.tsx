@@ -1,21 +1,10 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { motion } from "framer-motion";
-import { 
-  Utensils, 
-  Clock, 
-  Users, 
-  Sparkles, 
-  Wind, 
-  Flame, 
-  Mountain, 
-  ArrowRight,
-  Filter 
-} from "lucide-react";
+import { Utensils, Clock, Users, Sparkles, Wind, Flame, Mountain, ArrowUpRight } from "lucide-react";
 import { recipesData } from "@/data/knowledge/recipesData";
 import { Recipe, DoshaType } from "@/types/knowledge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import SpotlightCard from "@/components/SpotlightCard";
 import { RecipeDetailModal } from "./RecipeDetailModal";
 
 interface RecipeLibrarySectionProps {
@@ -28,7 +17,6 @@ export const RecipeLibrarySection: React.FC<RecipeLibrarySectionProps> = ({
   initialRecipeId,
 }) => {
   const [selectedDosha, setSelectedDosha] = useState<string>(initialDosha || "all");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [activeRecipe, setActiveRecipe] = useState<Recipe | null>(() => {
     if (initialRecipeId) {
       return recipesData.find((r) => r.id === initialRecipeId) || null;
@@ -43,9 +31,7 @@ export const RecipeLibrarySection: React.FC<RecipeLibrarySectionProps> = ({
   useEffect(() => {
     if (initialRecipeId) {
       const found = recipesData.find((r) => r.id === initialRecipeId);
-      if (found) {
-        setActiveRecipe(found);
-      }
+      if (found) setActiveRecipe(found);
     }
   }, [initialRecipeId]);
 
@@ -56,37 +42,33 @@ export const RecipeLibrarySection: React.FC<RecipeLibrarySectionProps> = ({
           return false;
         }
       }
-      if (selectedCategory !== "all" && recipe.category !== selectedCategory) {
-        return false;
-      }
       return true;
     });
-  }, [selectedDosha, selectedCategory]);
+  }, [selectedDosha]);
 
   const getDoshaBadge = (target: string) => {
     switch (target) {
       case "vata":
         return (
-          <Badge className="bg-sky-500/10 dark:bg-card text-sky-600 dark:text-sky-300 border border-sky-500/20 dark:border-sky-700/30 gap-1 text-xs">
+          <Badge variant="outline" className="text-sky-600 dark:text-sky-300 border-sky-500/30 gap-1 text-xs font-normal">
             <Wind className="w-3 h-3" /> Vata
           </Badge>
         );
       case "pitta":
         return (
-          <Badge className="bg-orange-500/10 dark:bg-card text-orange-600 dark:text-orange-300 border border-orange-500/20 dark:border-orange-800/30 gap-1 text-xs">
+          <Badge variant="outline" className="text-orange-600 dark:text-orange-300 border-orange-500/30 gap-1 text-xs font-normal">
             <Flame className="w-3 h-3" /> Pitta
           </Badge>
         );
       case "kapha":
         return (
-          <Badge className="bg-emerald-500/10 dark:bg-card text-emerald-600 dark:text-emerald-300 border border-emerald-500/20 dark:border-emerald-800/30 gap-1 text-xs">
+          <Badge variant="outline" className="text-emerald-600 dark:text-emerald-300 border-emerald-500/30 gap-1 text-xs font-normal">
             <Mountain className="w-3 h-3" /> Kapha
           </Badge>
         );
-      case "tridoshic":
       default:
         return (
-          <Badge className="bg-amber-500/10 dark:bg-card text-amber-600 dark:text-amber-300 border border-amber-500/20 dark:border-amber-800/30 gap-1 text-xs">
+          <Badge variant="outline" className="text-amber-600 dark:text-amber-300 border-amber-500/30 gap-1 text-xs font-normal">
             <Sparkles className="w-3 h-3" /> Tridoshic
           </Badge>
         );
@@ -94,108 +76,75 @@ export const RecipeLibrarySection: React.FC<RecipeLibrarySectionProps> = ({
   };
 
   return (
-    <div id="recipes" className="scroll-mt-24 space-y-8">
-      {/* Header */}
+    <div id="recipes" className="scroll-mt-24 space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <Badge variant="outline" className="border-secondary/40 text-secondary bg-secondary/10 uppercase tracking-wider text-xs mb-2">
-            Ayurvedic Kitchen
-          </Badge>
-          <h2 className="font-display text-2xl md:text-4xl text-foreground font-bold">
-            Ayurvedic Recipe Collection & Meal Ideas
+        <div className="space-y-1">
+          <h2 className="font-display text-2xl md:text-3xl text-foreground font-bold">
+            Ayurvedic Recipes
           </h2>
-          <p className="text-muted-foreground text-sm max-w-2xl mt-1">
-            Practical Indian dishes designed according to Ayurvedic dietary wisdom. 
-            Filtered by constitution, meal time, and doshic purpose.
+          <p className="text-sm text-muted-foreground max-w-xl">
+            Simple, nourishing Indian dishes tailored by dosha. Click a recipe for full steps.
           </p>
         </div>
 
-        {/* Dosha Filter Buttons */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-muted/60 border border-border/80 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-muted/60 border border-border/70 self-start">
           {["all", "vata", "pitta", "kapha", "tridoshic"].map((d) => (
             <Button
               key={d}
               variant={selectedDosha === d ? "default" : "ghost"}
               size="sm"
               onClick={() => setSelectedDosha(d)}
-              className="text-xs capitalize h-8 px-3"
+              className="text-xs capitalize h-9 px-3 rounded-lg"
             >
-              {d === "all" ? "All Recipes" : d}
+              {d === "all" ? "All" : d}
             </Button>
           ))}
         </div>
       </div>
 
-      {/* Recipes Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredRecipes.map((recipe) => (
-          <motion.div
+          <SpotlightCard
             key={recipe.id}
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            layout
+            role="button"
+            tabIndex={0}
+            onClick={() => setActiveRecipe(recipe)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setActiveRecipe(recipe);
+              }
+            }}
+            className="p-5 cursor-pointer border border-border/70 hover:border-secondary/50 transition-colors flex flex-col justify-between gap-4 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Card className="h-full flex flex-col justify-between hover:border-secondary/50 hover:shadow-md transition-all group bg-card overflow-hidden">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <Badge variant="outline" className="text-[10px] uppercase tracking-wider">
-                    {recipe.category}
-                  </Badge>
-                  {getDoshaBadge(recipe.targetDosha)}
-                </div>
-                <CardTitle className="font-display text-xl text-foreground group-hover:text-secondary transition-colors">
-                  {recipe.title}
-                </CardTitle>
-                {recipe.sanskritTitle && (
-                  <CardDescription className="text-xs text-muted-foreground font-serif italic">
-                    {recipe.sanskritTitle}
-                  </CardDescription>
-                )}
-              </CardHeader>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs capitalize text-muted-foreground">{recipe.category}</span>
+                {getDoshaBadge(recipe.targetDosha)}
+              </div>
+              <h3 className="font-display text-lg font-bold text-foreground group-hover:text-secondary transition-colors flex items-start justify-between gap-2">
+                <span>{recipe.title}</span>
+                <ArrowUpRight className="w-4 h-4 shrink-0 text-muted-foreground group-hover:text-secondary mt-1" />
+              </h3>
+              <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed">
+                {recipe.summary}
+              </p>
+            </div>
 
-              <CardContent className="space-y-4 pt-0">
-                <p className="text-xs text-muted-foreground leading-relaxed line-clamp-3">
-                  {recipe.summary}
-                </p>
-
-                {/* Timing & Servings Info */}
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground py-2 border-y border-border/60">
-                  <div className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-secondary" />
-                    <span>{recipe.prepTime} prep + {recipe.cookTime} cook</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5 text-secondary" />
-                    <span>{recipe.servings}</span>
-                  </div>
-                </div>
-
-                {/* Dietary Tags Preview */}
-                <div className="flex flex-wrap gap-1">
-                  {recipe.dietaryTags.map((tag, idx) => (
-                    <span key={idx} className="text-[10px] px-2 py-0.5 rounded bg-muted/60 text-muted-foreground">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-
-                {/* Button */}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setActiveRecipe(recipe)}
-                  className="w-full text-xs gap-1.5 border-secondary/30 hover:bg-secondary hover:text-white transition-colors"
-                >
-                  <Utensils className="w-3.5 h-3.5" />
-                  View Step-by-Step Recipe
-                </Button>
-              </CardContent>
-            </Card>
-          </motion.div>
+            <div className="flex items-center justify-between text-xs text-muted-foreground pt-3 border-t border-border/50">
+              <span className="flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-secondary" />
+                {recipe.prepTime} + {recipe.cookTime}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-secondary" />
+                {recipe.servings}
+              </span>
+            </div>
+          </SpotlightCard>
         ))}
       </div>
 
-      {/* Recipe Modal */}
       <RecipeDetailModal
         recipe={activeRecipe}
         isOpen={Boolean(activeRecipe)}
@@ -204,4 +153,3 @@ export const RecipeLibrarySection: React.FC<RecipeLibrarySectionProps> = ({
     </div>
   );
 };
-

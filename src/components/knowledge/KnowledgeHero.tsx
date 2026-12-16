@@ -1,250 +1,358 @@
-import React from "react";
-import { motion } from "framer-motion";
-import { 
-  Search, 
-  Sparkles, 
-  BookOpen, 
-  Utensils, 
-  Flame, 
-  Wind, 
-  Mountain, 
+import React, { useMemo, useState, useRef, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Search,
+  Sparkles,
+  BookOpen,
+  Utensils,
+  Flame,
+  Wind,
+  Mountain,
   ArrowRight,
-  Filter,
-  CheckCircle2,
-  Compass
+  Compass,
+  Leaf,
+  HelpCircle,
+  X,
 } from "lucide-react";
-import { MandalaIcon, LotusIcon } from "@/components/icons/SacredIcons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { BlurRevealHeading } from "@/components/ui/motion-primitives";
 import { Link } from "react-router-dom";
-import { DoshaType } from "@/types/knowledge";
+import { DoshaType, FoodItem, Recipe, AyurvedicArticle } from "@/types/knowledge";
+import { foodsData } from "@/data/knowledge/foodsData";
+import { recipesData } from "@/data/knowledge/recipesData";
+import { herbsSpicesData } from "@/data/knowledge/herbsSpicesData";
+import { articlesData } from "@/data/knowledge/articlesData";
+import { faqData } from "@/data/knowledge/agniCombinationsFaqData";
+
+export type KnowledgeHubTab = "overview" | "foods" | "principles" | "library";
 
 interface KnowledgeHeroProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
-  activeSection: string;
-  onSectionClick: (sectionId: string) => void;
+  activeTab: KnowledgeHubTab;
+  onTabChange: (tab: KnowledgeHubTab) => void;
   userDosha: DoshaType | null;
   secondaryDosha?: string | null;
   hasAssessment: boolean;
   filterByPersonalized: boolean;
   onTogglePersonalized: () => void;
   userName?: string | null;
+  onSelectFood?: (food: FoodItem) => void;
+  onSelectRecipe?: (recipe: Recipe) => void;
+  onSelectArticle?: (article: AyurvedicArticle) => void;
+  onJumpToSection?: (sectionId: string) => void;
 }
 
-const sectionLinks = [
-  { id: "fundamentals", label: "Ayurveda 101", icon: BookOpen },
-  { id: "doshas", label: "Three Doshas", icon: Compass },
-  { id: "food-guides", label: "Dosha Food Guides", icon: Utensils },
-  { id: "food-explorer", label: "Food Explorer & Matrix", icon: Filter },
-  { id: "six-tastes", label: "Six Tastes (Shad Rasa)", icon: Sparkles },
-  { id: "recipes", label: "Recipes Library", icon: Utensils },
-  { id: "herbs-spices", label: "Herbs & Spices", icon: Sparkles },
-  { id: "agni-digestion", label: "Agni & Digestion", icon: Flame },
-  { id: "seasonal", label: "Seasonal (Ritucharya)", icon: Mountain },
-  { id: "food-combos", label: "Viruddha Ahara", icon: BookOpen },
-  { id: "articles", label: "Articles Library", icon: BookOpen },
-  { id: "faq", label: "FAQ", icon: BookOpen },
+const hubTabs: { id: KnowledgeHubTab; label: string; icon: React.ElementType }[] = [
+  { id: "overview", label: "Overview & Doshas", icon: Compass },
+  { id: "foods", label: "Foods & Diet Guide", icon: Utensils },
+  { id: "principles", label: "Tastes, Agni & Seasons", icon: Flame },
+  { id: "library", label: "Recipes, Herbs & FAQ", icon: BookOpen },
 ];
+
+const doshaMeta: Record<
+  DoshaType,
+  { name: string; icon: React.ElementType; pillClass: string }
+> = {
+  vata: {
+    name: "Vata",
+    icon: Wind,
+    pillClass: "text-sky-700 dark:text-sky-300 bg-sky-500/10 border-sky-500/25",
+  },
+  pitta: {
+    name: "Pitta",
+    icon: Flame,
+    pillClass: "text-orange-700 dark:text-orange-300 bg-orange-500/10 border-orange-500/25",
+  },
+  kapha: {
+    name: "Kapha",
+    icon: Mountain,
+    pillClass: "text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/25",
+  },
+};
 
 export const KnowledgeHero: React.FC<KnowledgeHeroProps> = ({
   searchQuery,
   onSearchChange,
-  activeSection,
-  onSectionClick,
+  activeTab,
+  onTabChange,
   userDosha,
   secondaryDosha,
   hasAssessment,
   filterByPersonalized,
   onTogglePersonalized,
   userName,
+  onSelectFood,
+  onSelectRecipe,
+  onSelectArticle,
+  onJumpToSection,
 }) => {
-  const getDoshaTheme = (dosha: DoshaType | null) => {
-    switch (dosha) {
-      case "vata":
-        return {
-          name: "Vata",
-          icon: Wind,
-          color: "text-sky-600 dark:text-sky-400",
-          border: "border-sky-500/30 dark:border-sky-700/30",
-          bg: "bg-sky-500/10 dark:bg-card",
-        };
-      case "pitta":
-        return {
-          name: "Pitta",
-          icon: Flame,
-          color: "text-orange-600 dark:text-orange-400",
-          border: "border-orange-500/30 dark:border-orange-800/30",
-          bg: "bg-orange-500/10 dark:bg-card",
-        };
-      case "kapha":
-        return {
-          name: "Kapha",
-          icon: Mountain,
-          color: "text-emerald-600 dark:text-emerald-400",
-          border: "border-emerald-500/30 dark:border-emerald-800/30",
-          bg: "bg-emerald-500/10 dark:bg-card",
-        };
-      default:
-        return null;
-    }
-  };
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
 
-  const currentTheme = getDoshaTheme(userDosha);
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+
+    const matches: {
+      type: "Food" | "Recipe" | "Herb" | "Article" | "FAQ";
+      title: string;
+      subtitle: string;
+      onClick: () => void;
+    }[] = [];
+
+    foodsData.forEach((f) => {
+      if (
+        f.name.toLowerCase().includes(q) ||
+        f.hindiName.toLowerCase().includes(q) ||
+        f.sanskritName.toLowerCase().includes(q)
+      ) {
+        matches.push({
+          type: "Food",
+          title: f.name,
+          subtitle: `${f.sanskritName} • ${f.hindiName}`,
+          onClick: () => {
+            onSelectFood?.(f);
+            setSearchFocused(false);
+          },
+        });
+      }
+    });
+
+    recipesData.forEach((r) => {
+      if (r.title.toLowerCase().includes(q) || r.summary.toLowerCase().includes(q)) {
+        matches.push({
+          type: "Recipe",
+          title: r.title,
+          subtitle: `${r.targetDosha} • ${r.prepTime}`,
+          onClick: () => {
+            onSelectRecipe?.(r);
+            setSearchFocused(false);
+          },
+        });
+      }
+    });
+
+    herbsSpicesData.forEach((h) => {
+      if (h.name.toLowerCase().includes(q) || h.sanskritName.toLowerCase().includes(q)) {
+        matches.push({
+          type: "Herb",
+          title: h.name,
+          subtitle: `${h.sanskritName} • ${h.virya}`,
+          onClick: () => {
+            onJumpToSection?.("herbs-spices");
+            setSearchFocused(false);
+          },
+        });
+      }
+    });
+
+    articlesData.forEach((a) => {
+      if (a.title.toLowerCase().includes(q) || a.subtitle.toLowerCase().includes(q)) {
+        matches.push({
+          type: "Article",
+          title: a.title,
+          subtitle: `${a.category} • ${a.readTime}`,
+          onClick: () => {
+            onSelectArticle?.(a);
+            setSearchFocused(false);
+          },
+        });
+      }
+    });
+
+    faqData.forEach((faq) => {
+      if (faq.question.toLowerCase().includes(q)) {
+        matches.push({
+          type: "FAQ",
+          title: faq.question,
+          subtitle: faq.category,
+          onClick: () => {
+            onJumpToSection?.("faq");
+            setSearchFocused(false);
+          },
+        });
+      }
+    });
+
+    return matches.slice(0, 7);
+  }, [searchQuery, onSelectFood, onSelectRecipe, onSelectArticle, onJumpToSection]);
+
+  const activeDoshaMeta = userDosha ? doshaMeta[userDosha] : null;
 
   return (
-    <div className="relative pt-6 pb-8 md:pb-12 overflow-hidden">
-      {/* Decorative Background Elements */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 pointer-events-none opacity-40 dark:opacity-20">
-        <div className="absolute top-10 left-1/4 w-72 h-72 bg-secondary/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute top-20 right-1/4 w-80 h-80 bg-accent/20 rounded-full blur-3xl animate-pulse" />
-      </div>
-
-      <div className="container mx-auto px-4 max-w-6xl relative z-10">
-        {/* Sacred Header Icon */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="text-center mb-6"
-        >
-          <div className="relative inline-block mb-3">
-            <MandalaIcon className="w-16 h-16 md:w-20 md:h-20 text-secondary mx-auto" />
-            <motion.div
-              className="absolute inset-0 bg-secondary/20 rounded-full blur-2xl"
-              animate={{ scale: [1, 1.25, 1] }}
-              transition={{ duration: 3.5, repeat: Infinity }}
+    <section className="pt-4 pb-6 border-b border-border/50 bg-gradient-to-b from-muted/30 to-background">
+      <div className="container mx-auto px-4 max-w-5xl space-y-6">
+        {/* Compact Editorial Header */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-secondary">
+              <Leaf className="w-3.5 h-3.5" />
+              Ayurvedic Knowledge Base
+            </div>
+            <BlurRevealHeading
+              text="Wisdom for Everyday Balance"
+              as="h1"
+              className="font-display text-3xl md:text-4xl lg:text-5xl text-foreground font-bold tracking-tight"
             />
+            <p className="text-sm md:text-base text-muted-foreground leading-relaxed">
+              Explore doshas, foods, tastes, herbs, and seasonal practices — organized cleanly so you see only what you need.
+            </p>
           </div>
-          <h1 className="font-display text-3xl md:text-5xl lg:text-6xl text-foreground font-bold tracking-tight mb-3">
-            Ayurvedic Knowledge Hub
-          </h1>
-          <p className="text-muted-foreground text-sm md:text-lg max-w-2xl mx-auto leading-relaxed">
-            The comprehensive classical library of food wisdom, constitutional nutrition, 
-            medicinal spices, recipes, and seasonal dietetics.
-          </p>
-        </motion.div>
 
-        {/* Assessment / Personalization Banner */}
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="mb-8"
-        >
-          {hasAssessment && userDosha && currentTheme ? (
-            <div className={`p-4 md:p-5 rounded-2xl border ${currentTheme.border} ${currentTheme.bg} backdrop-blur-sm shadow-sm transition-all flex flex-col md:flex-row items-center justify-between gap-4`}>
-              <div className="flex items-center gap-3.5 text-left w-full md:w-auto">
-                <div className={`w-12 h-12 rounded-xl bg-card shadow-sm flex items-center justify-center shrink-0 ${currentTheme.bg} border border-border/60`}>
-                  <currentTheme.icon className={`w-6 h-6 ${currentTheme.color}`} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-semibold text-foreground text-sm md:text-base">
-                      {userName ? `Welcome back, ${userName}!` : "Personalized for your constitution"}
-                    </span>
-                    <Badge variant="outline" className={`${currentTheme.color} border-current text-xs font-semibold uppercase tracking-wider`}>
-                      {userDosha} Dominant {secondaryDosha ? `(${secondaryDosha} secondary)` : ""}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Showing tailored food recommendations and recipes optimized for your {userDosha} constitution.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+          {/* Compact Personalization Pill */}
+          <div className="shrink-0">
+            {hasAssessment && userDosha && activeDoshaMeta ? (
+              <div className="flex flex-wrap items-center gap-2 p-2 rounded-2xl bg-card border border-border/70 shadow-xs">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border ${activeDoshaMeta.pillClass}`}
+                >
+                  <activeDoshaMeta.icon className="w-3.5 h-3.5" />
+                  {userName ? `${userName}: ` : ""}
+                  {activeDoshaMeta.name}
+                  {secondaryDosha ? `-${secondaryDosha}` : ""}
+                </span>
                 <Button
-                  variant={filterByPersonalized ? "default" : "outline"}
+                  variant={filterByPersonalized ? "secondary" : "ghost"}
                   size="sm"
                   onClick={onTogglePersonalized}
-                  className="text-xs gap-1.5 shrink-0"
+                  className="h-8 px-3 text-xs rounded-xl gap-1.5"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  {filterByPersonalized ? `Personalized (${userDosha})` : "Viewing All Doshas"}
+                  {filterByPersonalized ? "Tailored On" : "Show All"}
                 </Button>
-                <Button variant="ghost" size="sm" asChild className="text-xs text-muted-foreground hover:text-foreground">
-                  <Link to="/assessment">Retake Quiz</Link>
+                <Button variant="ghost" size="sm" asChild className="h-8 px-2.5 text-xs text-muted-foreground">
+                  <Link to="/assessment">Retake</Link>
                 </Button>
               </div>
-            </div>
-          ) : (
-            <div className="p-4 md:p-5 rounded-2xl border border-secondary/30 bg-secondary/5 dark:bg-secondary/10 backdrop-blur-sm shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5 text-left">
-                <LotusIcon className="w-10 h-10 text-secondary shrink-0 hidden sm:block" />
-                <div>
-                  <h4 className="font-semibold text-foreground text-sm md:text-base">
-                    Discover Your Personalized Ayurvedic Diet
-                  </h4>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Take the 3-minute Dosha Assessment to customize this entire knowledge hub to your unique Vata, Pitta, or Kapha constitution.
-                  </p>
-                </div>
-              </div>
-              <Button size="sm" asChild className="bg-secondary hover:bg-secondary text-secondary-foreground shadow-sm shrink-0 gap-1.5 text-xs">
+            ) : (
+              <Button variant="outline" size="sm" asChild className="rounded-xl gap-2 h-10 px-4 text-xs md:text-sm">
                 <Link to="/assessment">
-                  Take Dosha Assessment
+                  <Sparkles className="w-4 h-4 text-secondary" />
+                  Personalize by Dosha
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </Button>
-            </div>
-          )}
-        </motion.div>
+            )}
+          </div>
+        </div>
 
-        {/* Global Search Bar */}
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="relative max-w-2xl mx-auto mb-8"
-        >
+        {/* Unified Global Search with Instant Dropdown */}
+        <div ref={searchBoxRef} className="relative">
           <div className="relative">
-            <Search className="w-5 h-5 text-muted-foreground absolute left-4 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-muted-foreground absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <Input
-              type="text"
-              placeholder="Search for a food, such as rice, wheat or barley..."
+              type="search"
+              aria-label="Search the Ayurvedic knowledge base"
+              placeholder="Search foods, recipes, herbs, articles, or questions..."
               value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              className="pl-12 pr-10 py-6 text-sm md:text-base rounded-2xl bg-card/80 border-border/80 shadow-md backdrop-blur focus-visible:ring-secondary"
+              onFocus={() => setSearchFocused(true)}
+              onChange={(e) => {
+                onSearchChange(e.target.value);
+                setSearchFocused(true);
+              }}
+              className="pl-11 pr-20 h-12 text-sm md:text-base rounded-2xl bg-card border-border/80 shadow-xs focus-visible:ring-2 focus-visible:ring-secondary"
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => onSearchChange("")}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground bg-muted px-2 py-1 rounded-md"
+                aria-label="Clear search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground bg-muted px-2.5 py-1 rounded-lg"
               >
+                <X className="w-3 h-3" />
                 Clear
               </button>
             )}
           </div>
-        </motion.div>
 
-        {/* Quick-Jump Section Navigation Pills */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-          className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none justify-start md:justify-center flex-nowrap"
-        >
-          {sectionLinks.map((sec) => {
-            const isActive = activeSection === sec.id;
+          <AnimatePresence>
+            {searchFocused && searchQuery.trim().length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 4 }}
+                transition={{ duration: 0.16 }}
+                className="absolute left-0 right-0 mt-2 z-40 rounded-2xl bg-popover border border-border shadow-medium overflow-hidden"
+              >
+                {searchResults.length > 0 ? (
+                  <ul className="divide-y divide-border/60 max-h-80 overflow-y-auto" role="listbox">
+                    {searchResults.map((item, idx) => (
+                      <li key={`${item.type}-${idx}`}>
+                        <button
+                          type="button"
+                          onClick={item.onClick}
+                          className="w-full px-4 py-3 text-left hover:bg-muted/60 transition-colors flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-foreground truncate">
+                              {item.title}
+                            </div>
+                            <div className="text-xs text-muted-foreground truncate">
+                              {item.subtitle}
+                            </div>
+                          </div>
+                          <Badge variant="outline" className="text-xs shrink-0">
+                            {item.type}
+                          </Badge>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="p-4 text-sm text-muted-foreground flex items-center gap-2">
+                    <HelpCircle className="w-4 h-4 shrink-0" />
+                    No instant matches for "{searchQuery}". Try searching in Foods & Diet Guide.
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Clean 4-Tab Hub Navigation */}
+        <nav aria-label="Knowledge sections" className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+          {hubTabs.map((tab) => {
+            const isActive = activeTab === tab.id;
+            const Icon = tab.icon;
             return (
               <button
-                key={sec.id}
-                onClick={() => onSectionClick(sec.id)}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all shrink-0 ${
+                key={tab.id}
+                type="button"
+                onClick={() => onTabChange(tab.id)}
+                aria-current={isActive ? "page" : undefined}
+                className={`relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-colors min-h-[44px] ${
                   isActive
-                    ? "bg-secondary text-secondary-foreground shadow-sm scale-105"
-                    : "bg-card/70 hover:bg-card border border-border/60 text-muted-foreground hover:text-foreground"
+                    ? "text-foreground"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
                 }`}
               >
-                <sec.icon className="w-3.5 h-3.5" />
-                {sec.label}
+                {isActive && (
+                  <motion.span
+                    layoutId="knowledge-hub-active-pill"
+                    transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                    className="absolute inset-0 rounded-xl bg-card border border-border/80 shadow-xs -z-0"
+                  />
+                )}
+                <Icon className={`w-4 h-4 relative z-10 ${isActive ? "text-secondary" : ""}`} />
+                <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}
-        </motion.div>
+        </nav>
       </div>
-    </div>
+    </section>
   );
 };
-

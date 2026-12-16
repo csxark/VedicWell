@@ -1,113 +1,112 @@
-import React from "react";
-import { motion } from "framer-motion";
-import { AlertOctagon, CheckCircle2, Info, Sparkles, Utensils, BookOpen } from "lucide-react";
+import React, { useState } from "react";
+import { AlertOctagon, CheckCircle2, Utensils, ChevronDown } from "lucide-react";
 import { incompatibleCombinationsData } from "@/data/knowledge/agniCombinationsFaqData";
-import { IncompatibleCombination } from "@/types/knowledge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 export const FoodCombinationsSection: React.FC = () => {
+  const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
+  const [showSamskara, setShowSamskara] = useState(false);
+
+  const toggleItem = (id: string) => {
+    setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   return (
-    <div id="food-combos" className="scroll-mt-24 space-y-8">
-      {/* Header */}
-      <div className="text-center max-w-3xl mx-auto space-y-2">
-        <Badge variant="outline" className="border-secondary/40 text-secondary bg-secondary/10 uppercase tracking-wider text-xs">
-          Incompatible Food Combinations
-        </Badge>
-        <h2 className="font-display text-2xl md:text-4xl text-foreground font-bold">
-          Viruddha Ahara: Incompatible Food Combinations
+    <div id="food-combos" className="scroll-mt-24 space-y-6">
+      <div className="space-y-1">
+        <h2 className="font-display text-2xl md:text-3xl text-foreground font-bold">
+          Incompatible Food Combinations (Viruddha Ahara)
         </h2>
-        <p className="text-muted-foreground text-sm md:text-base leading-relaxed">
-          Charaka Samhita warns that certain foods, while wholesome when eaten separately, 
-          become antagonistic when combined, creating toxic intermediate waste (Ama) that disrupts cellular receptors.
+        <p className="text-sm text-muted-foreground max-w-2xl">
+          Certain pairings can slow digestion when eaten together. Click any pairing to read why and how to adjust it.
         </p>
       </div>
 
-      {/* Grid of Incompatible Combinations */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {incompatibleCombinationsData.map((combo) => (
-          <Card key={combo.id} className="border border-rose-500/25 bg-card hover:shadow-md transition-all flex flex-col justify-between">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <Badge variant="outline" className="border-rose-500/30 text-rose-600 dark:text-rose-400 bg-rose-500/10 text-[10px] uppercase">
-                  {combo.traditionalClassification}
-                </Badge>
-                <AlertOctagon className="w-4 h-4 text-rose-500 shrink-0" />
-              </div>
-              <CardTitle className="font-display text-lg text-foreground flex items-center gap-1.5">
-                <span className="text-rose-600 dark:text-rose-400 font-bold">{combo.item1}</span>
-                <span className="text-muted-foreground text-xs">+</span>
-                <span className="text-rose-600 dark:text-rose-400 font-bold">{combo.item2}</span>
-              </CardTitle>
-            </CardHeader>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {incompatibleCombinationsData.map((combo) => {
+          const isOpen = Boolean(openIds[combo.id]);
+          return (
+            <Card key={combo.id} className="border-border/70 bg-card flex flex-col justify-between">
+              <Collapsible open={isOpen} onOpenChange={() => toggleItem(combo.id)}>
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <Badge variant="outline" className="border-rose-500/30 text-rose-600 dark:text-rose-400 bg-rose-500/5 text-xs font-normal">
+                      {combo.traditionalClassification}
+                    </Badge>
+                    <AlertOctagon className="w-4 h-4 text-rose-500 shrink-0" />
+                  </div>
+                  <CardTitle className="font-display text-lg text-foreground">
+                    {combo.item1} <span className="text-muted-foreground font-normal">+</span> {combo.item2}
+                  </CardTitle>
+                </CardHeader>
 
-            <CardContent className="space-y-3.5 text-xs pt-0">
-              {/* Traditional Explanation */}
-              <div className="p-3 rounded-lg bg-rose-50/50 dark:bg-card border border-rose-500/20 dark:border-rose-700/30 space-y-1">
-                <span className="font-semibold text-rose-800 dark:text-rose-300">Traditional Ayurvedic Reason:</span>
-                <p className="text-muted-foreground leading-relaxed">
-                  {combo.traditionalExplanation}
-                </p>
-              </div>
+                <CardContent className="space-y-3 pt-0 text-sm">
+                  <p className="text-muted-foreground leading-relaxed line-clamp-2">
+                    {combo.traditionalExplanation}
+                  </p>
 
-              {/* Modern Digestive Rationale */}
-              <div className="p-3 rounded-lg bg-muted/50 border border-border space-y-1">
-                <span className="font-semibold text-foreground">Modern Physiological Rationale:</span>
-                <p className="text-muted-foreground leading-relaxed">
-                  {combo.modernDigestiveRationale}
-                </p>
-              </div>
+                  <CollapsibleTrigger asChild>
+                    <Button variant="ghost" size="sm" className="w-full justify-between text-xs h-9 px-2.5 bg-muted/40 hover:bg-muted">
+                      <span>{isOpen ? "Hide details" : "Why & better alternative"}</span>
+                      <ChevronDown className={`w-4 h-4 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                    </Button>
+                  </CollapsibleTrigger>
 
-              {/* Remedy / Correction */}
-              <div className="p-3 rounded-lg bg-emerald-50/50 dark:bg-card border border-emerald-500/20 dark:border-emerald-700/30 space-y-1">
-                <span className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  Ayurvedic Remedy / Correction:
-                </span>
-                <p className="text-muted-foreground leading-relaxed">
-                  {combo.remedyOrCorrection}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+                  <CollapsibleContent className="space-y-2.5 pt-2 border-t border-border/50 text-xs">
+                    <div>
+                      <span className="font-semibold text-foreground block mb-0.5">Digestive reason</span>
+                      <p className="text-muted-foreground leading-relaxed">{combo.modernDigestiveRationale}</p>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-emerald-500/5 border border-emerald-500/20">
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 mb-0.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        Better approach
+                      </span>
+                      <p className="text-muted-foreground leading-relaxed">{combo.remedyOrCorrection}</p>
+                    </div>
+                  </CollapsibleContent>
+                </CardContent>
+              </Collapsible>
+            </Card>
+          );
+        })}
       </div>
 
-      {/* Traditional Food Preparation Rules Card */}
-      <Card className="p-6 rounded-2xl bg-gradient-to-r from-secondary/10 via-card to-primary/10 border border-border space-y-4">
-        <h3 className="font-display text-xl font-bold text-foreground flex items-center gap-2">
-          <Utensils className="w-5 h-5 text-secondary" />
-          Traditional Ayurvedic Cooking Methods (Samskara)
-        </h3>
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          In Ayurveda, Samskara is the transformation of food qualities through preparation. 
-          Proper culinary techniques alter the energetics of ingredients, rendering difficult foods easily assimilable:
-        </p>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 text-xs">
-          <div className="p-3.5 rounded-xl bg-card border border-border space-y-1.5">
-            <div className="font-semibold text-foreground">1. Tempering in Ghee / Oil (Tadka)</div>
-            <p className="text-muted-foreground text-[11px] leading-relaxed">
-              Heating whole spices (cumin, mustard, hing, ginger) in warm ghee or oil extracts fat-soluble essential oils, transforming sharp spices into gentle bio-available digestive tonics.
-            </p>
+      {/* Collapsible Cooking Methods (Samskara) */}
+      <Collapsible open={showSamskara} onOpenChange={setShowSamskara}>
+        <CollapsibleTrigger asChild>
+          <Button variant="outline" size="sm" className="gap-2 text-xs h-9">
+            <Utensils className="w-3.5 h-3.5 text-secondary" />
+            {showSamskara ? "Hide Ayurvedic Cooking Methods" : "Show 3 Traditional Cooking Methods (Samskara)"}
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showSamskara ? "rotate-180" : ""}`} />
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="pt-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+            <div className="p-4 rounded-xl bg-card border border-border/70 space-y-1.5">
+              <div className="font-semibold text-foreground">1. Tempering in Ghee (Tadka)</div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Warming whole spices like cumin, mustard, and ginger in ghee makes their aromas easier to absorb.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-card border border-border/70 space-y-1.5">
+              <div className="font-semibold text-foreground">2. Soaking Grains & Dals</div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Soaking beans and millets for 4–12 hours reduces heaviness and eases bloating.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-card border border-border/70 space-y-1.5">
+              <div className="font-semibold text-foreground">3. Slow Moist Simmering</div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Cooking thoroughly with water softens plant fibers so digestion takes less effort.
+              </p>
+            </div>
           </div>
-
-          <div className="p-3.5 rounded-xl bg-card border border-border space-y-1.5">
-            <div className="font-semibold text-foreground">2. Prolonged Soaking of Grains & Dals</div>
-            <p className="text-muted-foreground text-[11px] leading-relaxed">
-              Soaking legumes and millets for 4 to 12 hours prior to cooking leaches out gas-forming phytic acids and oligosaccharides, dramatically lightening their heaviness on Vata digestion.
-            </p>
-          </div>
-
-          <div className="p-3.5 rounded-xl bg-card border border-border space-y-1.5">
-            <div className="font-semibold text-foreground">3. Slow Moist Simmering</div>
-            <p className="text-muted-foreground text-[11px] leading-relaxed">
-              Slowly cooking grains and vegetables with ample water until tender breaks down tough plant cellulose walls, effectively pre-digesting food before it ever reaches Jatharagni.
-            </p>
-          </div>
-        </div>
-      </Card>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   );
 };
-

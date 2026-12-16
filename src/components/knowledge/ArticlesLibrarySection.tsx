@@ -1,11 +1,10 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { motion } from "framer-motion";
-import { BookOpen, Clock, Tag, ArrowRight, Sparkles, Filter } from "lucide-react";
+import { BookOpen, Clock, ArrowUpRight } from "lucide-react";
 import { articlesData } from "@/data/knowledge/articlesData";
 import { AyurvedicArticle } from "@/types/knowledge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import SpotlightCard from "@/components/SpotlightCard";
 import { ArticleReaderModal } from "./ArticleReaderModal";
 
 interface ArticlesLibrarySectionProps {
@@ -26,9 +25,7 @@ export const ArticlesLibrarySection: React.FC<ArticlesLibrarySectionProps> = ({
   useEffect(() => {
     if (initialArticleId) {
       const found = articlesData.find((a) => a.id === initialArticleId);
-      if (found) {
-        setReadingArticle(found);
-      }
+      if (found) setReadingArticle(found);
     }
   }, [initialArticleId]);
 
@@ -38,97 +35,77 @@ export const ArticlesLibrarySection: React.FC<ArticlesLibrarySectionProps> = ({
   }, [selectedCategory]);
 
   return (
-    <div id="articles" className="scroll-mt-24 space-y-8">
-      {/* Header */}
+    <div id="articles" className="scroll-mt-24 space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <Badge variant="outline" className="border-secondary/40 text-secondary bg-secondary/10 uppercase tracking-wider text-xs mb-2">
-            Educational Literature
-          </Badge>
-          <h2 className="font-display text-2xl md:text-4xl text-foreground font-bold">
-            Ayurvedic Wisdom & Educational Articles
+        <div className="space-y-1">
+          <h2 className="font-display text-2xl md:text-3xl text-foreground font-bold">
+            Reading Room
           </h2>
-          <p className="text-muted-foreground text-sm max-w-2xl mt-1">
-            Authoritative, Samhita-referenced educational papers exploring classical fundamentals, 
-            digestive energetics, circadian daily routines (Dinacharya), and longevity.
+          <p className="text-sm text-muted-foreground max-w-xl">
+            Samhita-referenced essays on fundamentals, digestion, daily routines, and longevity.
           </p>
         </div>
 
-        {/* Category Filters */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-muted/60 border border-border/80 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-muted/60 border border-border/70 self-start">
           {["all", "fundamentals", "nutrition", "digestion", "lifestyle"].map((cat) => (
             <Button
               key={cat}
               variant={selectedCategory === cat ? "default" : "ghost"}
               size="sm"
               onClick={() => setSelectedCategory(cat)}
-              className="text-xs capitalize h-8 px-3"
+              className="text-xs capitalize h-9 px-3 rounded-lg"
             >
-              {cat === "all" ? "All Articles" : cat}
+              {cat === "all" ? "All" : cat}
             </Button>
           ))}
         </div>
       </div>
 
-      {/* Articles Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredArticles.map((article) => (
-          <motion.div
+          <SpotlightCard
             key={article.id}
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            layout
+            role="button"
+            tabIndex={0}
+            onClick={() => setReadingArticle(article)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setReadingArticle(article);
+              }
+            }}
+            className="p-5 cursor-pointer border border-border/70 hover:border-secondary/50 transition-colors flex flex-col justify-between gap-4 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Card className="h-full flex flex-col justify-between hover:border-secondary/50 hover:shadow-md transition-all group bg-card overflow-hidden">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <Badge variant="outline" className="text-[10px] uppercase tracking-wider">
-                    {article.category}
-                  </Badge>
-                  <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                    <Clock className="w-3 h-3 text-secondary" />
-                    <span>{article.readTime}</span>
-                  </div>
-                </div>
-                <CardTitle className="font-display text-xl text-foreground group-hover:text-secondary transition-colors line-clamp-2">
-                  {article.title}
-                </CardTitle>
-                <CardDescription className="text-xs text-muted-foreground line-clamp-2 mt-1">
-                  {article.subtitle}
-                </CardDescription>
-              </CardHeader>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <Badge variant="outline" className="text-xs capitalize font-normal">
+                  {article.category}
+                </Badge>
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <Clock className="w-3.5 h-3.5 text-secondary" />
+                  {article.readTime}
+                </span>
+              </div>
 
-              <CardContent className="space-y-4 pt-0">
-                <p className="text-xs text-muted-foreground leading-relaxed line-clamp-3">
-                  {article.summary}
-                </p>
+              <h3 className="font-display text-lg font-bold text-foreground group-hover:text-secondary transition-colors line-clamp-2">
+                {article.title}
+              </h3>
+              <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed">
+                {article.summary}
+              </p>
+            </div>
 
-                {/* Tags */}
-                <div className="flex flex-wrap gap-1">
-                  {article.tags.slice(0, 3).map((tag, idx) => (
-                    <span key={idx} className="text-[10px] px-2 py-0.5 rounded bg-muted/60 text-muted-foreground">
-                      #{tag}
-                    </span>
-                  ))}
-                </div>
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setReadingArticle(article)}
-                  className="w-full text-xs gap-1.5 border-secondary/30 hover:bg-secondary hover:text-white transition-colors"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  Read Full Article
-                  <ArrowRight className="w-3 h-3 ml-auto opacity-70 group-hover:opacity-100 transition-opacity" />
-                </Button>
-              </CardContent>
-            </Card>
-          </motion.div>
+            <div className="flex items-center justify-between text-xs font-medium text-secondary pt-3 border-t border-border/50">
+              <span className="flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5" />
+                Read Article
+              </span>
+              <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+            </div>
+          </SpotlightCard>
         ))}
       </div>
 
-      {/* Reader Modal */}
       <ArticleReaderModal
         article={readingArticle}
         isOpen={Boolean(readingArticle)}
@@ -137,4 +114,3 @@ export const ArticlesLibrarySection: React.FC<ArticlesLibrarySectionProps> = ({
     </div>
   );
 };
-
