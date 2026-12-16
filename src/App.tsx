@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AnimatePresence, MotionConfig } from "framer-motion";
+import { Analytics } from "@vercel/analytics/react";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { PageTransition } from "@/components/PageTransition";
@@ -55,6 +56,7 @@ const App = () => (
             <BrowserRouter>
               <AnimatedRoutes />
             </BrowserRouter>
+            <Analytics />
           </TooltipProvider>
         </AuthProvider>
       </ThemeProvider>
