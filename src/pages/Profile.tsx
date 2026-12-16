@@ -424,7 +424,7 @@ const Profile = () => {
               </Card>
               <Card className="neomorphic">
                 <CardContent className="pt-6 text-center">
-                  <Calendar className="w-8 h-8 text-accent mx-auto mb-2" />
+                  <Calendar className="w-8 h-8 text-gold mx-auto mb-2" />
                   <div className="text-lg font-display text-foreground">
                     {engagementStats.memberSince ? format(new Date(engagementStats.memberSince), "MMM yyyy") : "-"}
                   </div>

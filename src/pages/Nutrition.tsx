@@ -72,7 +72,6 @@ interface Meal {
   dosha: DoshaFilter;
   prepTime: string;
   calories: number;
-  emoji: string;
   note: string;
   ingredients: string[];
 }
@@ -86,7 +85,6 @@ const sampleMeals: Meal[] = [
     dosha: "vata",
     prepTime: "12 min",
     calories: 310,
-    emoji: "🥣",
     note: "Grounding, warm, and moist with cardamom and soaked almonds.",
     ingredients: ["Rolled oats", "Almond milk", "Cardamom", "Ghee", "Soaked almonds"],
   },
@@ -97,7 +95,6 @@ const sampleMeals: Meal[] = [
     dosha: "pitta",
     prepTime: "8 min",
     calories: 260,
-    emoji: "🥭",
     note: "Sweet and cooling start to calm morning digestive heat.",
     ingredients: ["Ripe mango", "Fresh coconut", "Mint leaves", "Pumpkin seeds"],
   },
@@ -108,7 +105,6 @@ const sampleMeals: Meal[] = [
     dosha: "kapha",
     prepTime: "15 min",
     calories: 240,
-    emoji: "🫓",
     note: "Light, protein-rich lentil crepe with ginger and cumin.",
     ingredients: ["Yellow moong dal", "Fresh ginger", "Cumin seeds", "Cilantro"],
   },
@@ -119,7 +115,6 @@ const sampleMeals: Meal[] = [
     dosha: "tridosha",
     prepTime: "10 min",
     calories: 190,
-    emoji: "🍎",
     note: "Gentle on morning digestion for all three doshas.",
     ingredients: ["Sweet apples", "Ceylon cinnamon", "Cloves", "Ghee"],
   },
@@ -131,7 +126,6 @@ const sampleMeals: Meal[] = [
     dosha: "vata",
     prepTime: "25 min",
     calories: 440,
-    emoji: "🍲",
     note: "Classic easy-to-digest rice and lentil bowl tempered with ghee.",
     ingredients: ["Basmati rice", "Yellow moong dal", "Ghee", "Cumin seeds", "Turmeric"],
   },
@@ -142,7 +136,6 @@ const sampleMeals: Meal[] = [
     dosha: "pitta",
     prepTime: "25 min",
     calories: 410,
-    emoji: "🍚",
     note: "Cooling bottle gourd curry with fragrant basmati rice.",
     ingredients: ["Basmati rice", "Bottle gourd (Lauki)", "Fresh cilantro", "Fennel seeds", "Coconut"],
   },
@@ -153,7 +146,6 @@ const sampleMeals: Meal[] = [
     dosha: "kapha",
     prepTime: "25 min",
     calories: 380,
-    emoji: "🥗",
     note: "Light foxtail millet with peppery greens and mustard tempering.",
     ingredients: ["Foxtail millet", "Spinach", "Mustard seeds", "Black pepper", "Lemon"],
   },
@@ -164,7 +156,6 @@ const sampleMeals: Meal[] = [
     dosha: "tridosha",
     prepTime: "20 min",
     calories: 420,
-    emoji: "🥬",
     note: "Balanced midday grain bowl with steamed seasonal vegetables.",
     ingredients: ["Quinoa", "Carrots", "Zucchini", "Cumin", "Olive oil"],
   },
@@ -176,7 +167,6 @@ const sampleMeals: Meal[] = [
     dosha: "vata",
     prepTime: "20 min",
     calories: 320,
-    emoji: "🥕",
     note: "Velvety carrot and sweet potato soup with warming ginger.",
     ingredients: ["Carrots", "Sweet potatoes", "Fresh ginger", "Ghee", "Rock salt"],
   },
@@ -187,7 +177,6 @@ const sampleMeals: Meal[] = [
     dosha: "pitta",
     prepTime: "15 min",
     calories: 270,
-    emoji: "🥒",
     note: "Light cooling dinner that prevents nighttime acidity.",
     ingredients: ["Cucumber", "Broccoli", "Green beans", "Fennel seeds", "Mint"],
   },
@@ -198,7 +187,6 @@ const sampleMeals: Meal[] = [
     dosha: "kapha",
     prepTime: "25 min",
     calories: 260,
-    emoji: "🍵",
     note: "Light, warming evening soup that avoids nighttime heaviness.",
     ingredients: ["Barley (Yava)", "Fresh ginger", "Black pepper", "Cabbage", "Turmeric"],
   },
@@ -209,7 +197,6 @@ const sampleMeals: Meal[] = [
     dosha: "tridosha",
     prepTime: "20 min",
     calories: 290,
-    emoji: "🥦",
     note: "Simple, comforting evening nourishment.",
     ingredients: ["Yellow moong dal", "Zucchini", "Carrots", "Cumin", "Cilantro"],
   },
@@ -221,7 +208,6 @@ const sampleMeals: Meal[] = [
     dosha: "vata",
     prepTime: "6 min",
     calories: 140,
-    emoji: "🥛",
     note: "Warm spiced milk to soothe nerves in the late afternoon or evening.",
     ingredients: ["Warm milk", "Turmeric", "Cardamom", "Nutmeg"],
   },
@@ -232,7 +218,6 @@ const sampleMeals: Meal[] = [
     dosha: "pitta",
     prepTime: "5 min",
     calories: 35,
-    emoji: "🌹",
     note: "Refreshing herbal infusion with cooling rose petals and mint.",
     ingredients: ["Rose petals", "Fresh mint", "Fennel seeds"],
   },
@@ -243,7 +228,6 @@ const sampleMeals: Meal[] = [
     dosha: "kapha",
     prepTime: "8 min",
     calories: 110,
-    emoji: "🍿",
     note: "Crisp, light snack tossed with black pepper and turmeric.",
     ingredients: ["Makhana", "Black pepper", "Turmeric", "Rock salt"],
   },
@@ -254,7 +238,6 @@ const sampleMeals: Meal[] = [
     dosha: "tridosha",
     prepTime: "5 min",
     calories: 90,
-    emoji: "🫖",
     note: "Cumin-coriander-fennel tea paired with two soaked dates.",
     ingredients: ["Cumin seeds", "Coriander seeds", "Fennel seeds", "Dates"],
   },
@@ -676,9 +659,9 @@ const Nutrition = () => {
 
                               <div className="flex items-start justify-between gap-3">
                                 <div className="flex items-center gap-3 min-w-0">
-                                  <span className="text-3xl shrink-0" aria-hidden="true">
-                                    {meal.emoji}
-                                  </span>
+                                  <div className="w-10 h-10 rounded-xl bg-muted/60 border border-border/60 flex items-center justify-center shrink-0 text-secondary">
+                                    <MealIcon className="w-5 h-5" />
+                                  </div>
                                   <div className="min-w-0">
                                     <h3 className="font-display text-lg font-bold text-foreground truncate">
                                       {meal.name}
@@ -763,9 +746,9 @@ const Nutrition = () => {
                                       onClick={() => setSwapSlot({ day, type })}
                                       className="w-full p-2.5 rounded-xl border border-border/60 bg-background hover:border-secondary/50 text-left transition-colors space-y-1"
                                     >
-                                      <div className="flex items-center justify-between">
-                                        <span className="text-lg">{meal.emoji}</span>
-                                        <span className="text-xs text-muted-foreground">{meal.calories}</span>
+                                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                        <span className="capitalize">{DOSHA_PILL[meal.dosha].label}</span>
+                                        <span>{meal.calories} kcal</span>
                                       </div>
                                       <div className="text-xs font-medium text-foreground line-clamp-2">
                                         {meal.name}
@@ -926,27 +909,32 @@ const Nutrition = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto py-1">
             <AnimatePresence>
-              {swapOptions.map((meal) => (
-                <motion.button
-                  key={meal.id}
-                  type="button"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  onClick={() => handleSelectMeal(meal)}
-                  className="p-4 rounded-xl border border-border/70 hover:border-secondary text-left bg-card transition-colors space-y-1.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-2xl">{meal.emoji}</span>
-                    <Badge variant="outline" className={`text-xs font-normal ${DOSHA_PILL[meal.dosha].className}`}>
-                      {DOSHA_PILL[meal.dosha].label}
-                    </Badge>
-                  </div>
-                  <div className="font-semibold text-sm text-foreground">{meal.name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {meal.prepTime} • {meal.calories} kcal
-                  </div>
-                </motion.button>
-              ))}
+              {swapOptions.map((meal) => {
+                const MealOptionIcon = MEAL_META[meal.type].icon;
+                return (
+                  <motion.button
+                    key={meal.id}
+                    type="button"
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    onClick={() => handleSelectMeal(meal)}
+                    className="p-4 rounded-xl border border-border/70 hover:border-secondary text-left bg-card transition-colors space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="w-8 h-8 rounded-lg bg-muted/60 flex items-center justify-center text-secondary">
+                        <MealOptionIcon className="w-4 h-4" />
+                      </div>
+                      <Badge variant="outline" className={`text-xs font-normal ${DOSHA_PILL[meal.dosha].className}`}>
+                        {DOSHA_PILL[meal.dosha].label}
+                      </Badge>
+                    </div>
+                    <div className="font-semibold text-sm text-foreground">{meal.name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {meal.prepTime} • {meal.calories} kcal
+                    </div>
+                  </motion.button>
+                );
+              })}
             </AnimatePresence>
           </div>
         </DialogContent>

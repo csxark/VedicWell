@@ -83,7 +83,7 @@ const doshaRecommendations = {
 
 const quickActions = [
   { title: "Meal Plan", icon: Utensils, href: "/nutrition", color: "bg-primary" },
-  { title: "Meditate", icon: Brain, href: "/mindfulness", color: "bg-accent" },
+  { title: "Meditate", icon: Brain, href: "/mindfulness", color: "bg-gold" },
   { title: "AI Chat", icon: MessageCircle, href: "/symptom-checker", color: "bg-secondary" },
   { title: "Calendar", icon: Calendar, href: "#", color: "bg-muted-foreground" },
 ];
@@ -211,7 +211,7 @@ const Dashboard = () => {
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
               <div>
                 <h1 className="font-display text-3xl md:text-4xl text-foreground mb-2">
-                  Namaste, {displayName} 🙏
+                  Namaste, {displayName}
                 </h1>
                 <p className="text-muted-foreground">
                   Your personalized {doshaType.charAt(0).toUpperCase() + doshaType.slice(1)} wellness journey
@@ -281,8 +281,8 @@ const Dashboard = () => {
 
                 <p className="text-muted-foreground">
                   {progress === 100
-                    ? "🌟 Amazing! You've completed all your rituals today!"
-                    : `Keep going! ${rituals.length - completedCount} more rituals to complete.`}
+                    ? "You have completed all your rituals for today."
+                    : `Keep going — ${rituals.length - completedCount} more rituals to complete.`}
                 </p>
               </motion.div>
 
@@ -432,15 +432,15 @@ const Dashboard = () => {
                 className="glass-card rounded-3xl p-6"
               >
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center">
-                    <Utensils className="w-6 h-6 text-accent" />
+                  <div className="w-10 h-10 rounded-full bg-gold/10 flex items-center justify-center">
+                    <Utensils className="w-6 h-6 text-gold" />
                   </div>
                   <h2 className="font-display text-xl text-foreground">Top Foods Today</h2>
                 </div>
                 <ul className="space-y-2">
                   {doshaData.foods.map((food) => (
                     <li key={food} className="flex items-center gap-2 text-foreground">
-                      <LeafIcon className="w-4 h-4 text-accent" />
+                      <LeafIcon className="w-4 h-4 text-gold" />
                       {food}
                     </li>
                   ))}
@@ -460,7 +460,7 @@ const Dashboard = () => {
                 className="glass-card rounded-3xl p-6"
               >
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-secondary to-accent flex items-center justify-center animate-pulse-glow">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-secondary to-gold flex items-center justify-center">
                     <MessageCircle className="w-5 h-5 text-white" />
                   </div>
                   <div>

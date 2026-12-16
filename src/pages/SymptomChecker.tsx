@@ -8,7 +8,7 @@ export default function SymptomCheckerPage() {
     <div className="min-h-screen bg-background">
       {/* Background decorations */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <MandalaIcon className="absolute -top-40 -right-40 w-80 h-80 text-accent/5 animate-spin-slow" />
+        <MandalaIcon className="absolute -top-40 -right-40 w-80 h-80 text-secondary/10 animate-spin-slow" />
         <MandalaIcon className="absolute -bottom-40 -left-40 w-80 h-80 text-primary/5 animate-spin-slow" />
       </div>
 
