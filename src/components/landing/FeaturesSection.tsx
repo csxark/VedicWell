@@ -20,8 +20,8 @@ const features = [
     icon: Moon,
     title: "Daily Rituals",
     description: "Follow guided morning and evening routines for optimal balance and energy.",
-    color: "text-accent",
-    bgColor: "bg-accent/10",
+    color: "text-gold",
+    bgColor: "bg-gold/10",
   },
   {
     icon: Brain,

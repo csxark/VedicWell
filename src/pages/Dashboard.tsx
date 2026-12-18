@@ -1,9 +1,13 @@
 import { useState, useMemo, useEffect } from "react";
 import { motion } from "framer-motion";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/landing/Footer";
 import { Button } from "@/components/ui/button";
-import { LotusIcon, SunIcon, LeafIcon } from "@/components/icons/SacredIcons";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { ScrollProgressBar } from "@/components/ui/motion-primitives";
+import { LotusIcon, LeafIcon } from "@/components/icons/SacredIcons";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { fetchLatestUserDosha, type UserDoshaRecord } from "@/lib/doshaService";
@@ -79,7 +83,7 @@ const doshaRecommendations = {
 
 const quickActions = [
   { title: "Meal Plan", icon: Utensils, href: "/nutrition", color: "bg-primary" },
-  { title: "Meditate", icon: Brain, href: "/mindfulness", color: "bg-accent" },
+  { title: "Meditate", icon: Brain, href: "/mindfulness", color: "bg-gold" },
   { title: "AI Chat", icon: MessageCircle, href: "/symptom-checker", color: "bg-secondary" },
   { title: "Calendar", icon: Calendar, href: "#", color: "bg-muted-foreground" },
 ];
@@ -93,6 +97,13 @@ const weeklyProgress = [
   { day: "Sat", completed: 7, total: 8 },
   { day: "Sun", completed: 4, total: 8 },
 ];
+
+const weeklyChartConfig = {
+  completed: {
+    label: "Rituals Completed",
+    color: "hsl(var(--primary))",
+  },
+} satisfies ChartConfig;
 
 const Dashboard = () => {
   const { user, session, profile, loading } = useAuth();
@@ -144,6 +155,7 @@ const Dashboard = () => {
   );
 
   const [rituals, setRituals] = useState(initialRituals);
+  const [hideCompleted, setHideCompleted] = useState(false);
 
   // Reset rituals when dosha changes
   useEffect(() => {
@@ -182,9 +194,11 @@ const Dashboard = () => {
   const completedCount = rituals.filter(r => r.completed).length;
   const progress = (completedCount / rituals.length) * 100;
   const displayName = profile?.full_name || user?.email?.split("@")[0] || "Friend";
+  const visibleRituals = hideCompleted ? rituals.filter((r) => !r.completed) : rituals;
 
   return (
     <div className="min-h-screen bg-background">
+      <ScrollProgressBar />
       <Navbar />
       <main className="pt-28 pb-20">
         <div className="container mx-auto px-4">
@@ -197,7 +211,7 @@ const Dashboard = () => {
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
               <div>
                 <h1 className="font-display text-3xl md:text-4xl text-foreground mb-2">
-                  Namaste, {displayName} 🙏
+                  Namaste, {displayName}
                 </h1>
                 <p className="text-muted-foreground">
                   Your personalized {doshaType.charAt(0).toUpperCase() + doshaType.slice(1)} wellness journey
@@ -267,94 +281,102 @@ const Dashboard = () => {
 
                 <p className="text-muted-foreground">
                   {progress === 100
-                    ? "🌟 Amazing! You've completed all your rituals today!"
-                    : `Keep going! ${rituals.length - completedCount} more rituals to complete.`}
+                    ? "You have completed all your rituals for today."
+                    : `Keep going — ${rituals.length - completedCount} more rituals to complete.`}
                 </p>
               </motion.div>
 
               {/* Daily Rituals List */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="glass-card rounded-3xl p-8"
-              >
-                <div className="flex items-center justify-between mb-6">
-                  <h2 className="font-display text-2xl text-foreground">
-                    {doshaType.charAt(0).toUpperCase() + doshaType.slice(1)} Daily Rituals
-                  </h2>
-                  <Link to="/assessment">
-                    <Button variant="ghost" size="sm">Retake Quiz</Button>
-                  </Link>
-                </div>
+              <Card className="border-border/70">
+                <CardHeader className="pb-4 flex flex-row items-center justify-between gap-2 space-y-0">
+                  <div>
+                    <CardTitle className="font-display text-2xl text-foreground">
+                      {doshaType.charAt(0).toUpperCase() + doshaType.slice(1)} Daily Rituals
+                    </CardTitle>
+                    <CardDescription className="text-sm mt-0.5">
+                      Tap a ritual to mark it complete.
+                    </CardDescription>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setHideCompleted((prev) => !prev)}
+                      className="text-xs"
+                    >
+                      {hideCompleted ? "Show All" : "Hide Done"}
+                    </Button>
+                    <Link to="/assessment">
+                      <Button variant="outline" size="sm" className="text-xs">Retake Quiz</Button>
+                    </Link>
+                  </div>
+                </CardHeader>
 
-                <div className="space-y-4">
-                  {rituals.map((ritual, index) => (
-                    <motion.div
+                <CardContent className="space-y-2.5">
+                  {visibleRituals.map((ritual) => (
+                    <button
                       key={ritual.id}
-                      initial={{ opacity: 0, x: -20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.1 * index }}
+                      type="button"
                       onClick={() => toggleRitual(ritual.id)}
-                      className={`flex items-center gap-4 p-4 rounded-xl cursor-pointer transition-all duration-300 ${
+                      className={`w-full text-left flex items-center gap-4 p-3.5 rounded-xl border transition-colors ${
                         ritual.completed
-                          ? "bg-primary/5 border-2 border-primary/20"
-                          : "bg-card hover:bg-muted border-2 border-transparent"
+                          ? "bg-primary/5 border-primary/20"
+                          : "bg-card hover:bg-muted/40 border-border/60"
                       }`}
                     >
-                      <div className={`w-12 h-12 rounded-xl ${ritual.color} flex items-center justify-center`}>
-                        <ritual.icon className="w-6 h-6" />
+                      <div className={`w-10 h-10 rounded-xl ${ritual.color} flex items-center justify-center shrink-0`}>
+                        <ritual.icon className="w-5 h-5" />
                       </div>
 
-                      <div className="flex-1">
-                        <h3 className={`font-semibold ${ritual.completed ? "text-muted-foreground line-through" : "text-foreground"}`}>
+                      <div className="flex-1 min-w-0">
+                        <div className={`font-medium text-sm md:text-base truncate ${ritual.completed ? "text-muted-foreground line-through" : "text-foreground"}`}>
                           {ritual.title}
-                        </h3>
-                        <p className="text-sm text-muted-foreground">
+                        </div>
+                        <p className="text-xs text-muted-foreground">
                           {ritual.time} • {ritual.duration}
                         </p>
                       </div>
 
-                      <div>
+                      <div className="shrink-0">
                         {ritual.completed ? (
-                          <CheckCircle2 className="w-6 h-6 text-primary" />
+                          <CheckCircle2 className="w-5 h-5 text-primary" />
                         ) : (
-                          <Circle className="w-6 h-6 text-muted-foreground" />
+                          <Circle className="w-5 h-5 text-muted-foreground" />
                         )}
                       </div>
-                    </motion.div>
+                    </button>
                   ))}
-                </div>
-              </motion.div>
+                  {visibleRituals.length === 0 && (
+                    <p className="text-sm text-muted-foreground text-center py-4">
+                      All rituals completed for today.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
 
               {/* Weekly Progress Chart */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 }}
-                className="glass-card rounded-3xl p-8"
-              >
-                <div className="flex items-center gap-2 mb-6">
-                  <TrendingUp className="w-5 h-5 text-primary" />
-                  <h2 className="font-display text-2xl text-foreground">Weekly Overview</h2>
-                </div>
-
-                <div className="flex items-end justify-between gap-3 h-40">
-                  {weeklyProgress.map((day, index) => (
-                    <div key={day.day} className="flex-1 flex flex-col items-center">
-                      <div className="w-full bg-muted rounded-lg overflow-hidden relative" style={{ height: "120px" }}>
-                        <motion.div
-                          className="absolute bottom-0 w-full bg-gradient-to-t from-primary to-primary/60 rounded-lg"
-                          initial={{ height: 0 }}
-                          animate={{ height: `${(day.completed / day.total) * 100}%` }}
-                          transition={{ delay: 0.4 + index * 0.05, duration: 0.5 }}
-                        />
-                      </div>
-                      <span className="text-sm text-muted-foreground mt-2">{day.day}</span>
-                    </div>
-                  ))}
-                </div>
-              </motion.div>
+              <Card className="border-border/70">
+                <CardHeader className="pb-2">
+                  <CardTitle className="font-display text-2xl text-foreground flex items-center gap-2">
+                    <TrendingUp className="w-5 h-5 text-primary" />
+                    Weekly Overview
+                  </CardTitle>
+                  <CardDescription className="text-sm">
+                    Rituals completed each day this week.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-2">
+                  <ChartContainer config={weeklyChartConfig} className="h-[220px] w-full">
+                    <BarChart data={weeklyProgress} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
+                      <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-border/50" />
+                      <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={12} />
+                      <YAxis domain={[0, 8]} tickLine={false} axisLine={false} fontSize={12} />
+                      <ChartTooltip content={<ChartTooltipContent />} />
+                      <Bar dataKey="completed" fill="var(--color-completed)" radius={[8, 8, 0, 0]} />
+                    </BarChart>
+                  </ChartContainer>
+                </CardContent>
+              </Card>
             </div>
 
             {/* Right Column */}
@@ -410,15 +432,15 @@ const Dashboard = () => {
                 className="glass-card rounded-3xl p-6"
               >
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center">
-                    <Utensils className="w-6 h-6 text-accent" />
+                  <div className="w-10 h-10 rounded-full bg-gold/10 flex items-center justify-center">
+                    <Utensils className="w-6 h-6 text-gold" />
                   </div>
                   <h2 className="font-display text-xl text-foreground">Top Foods Today</h2>
                 </div>
                 <ul className="space-y-2">
                   {doshaData.foods.map((food) => (
                     <li key={food} className="flex items-center gap-2 text-foreground">
-                      <LeafIcon className="w-4 h-4 text-accent" />
+                      <LeafIcon className="w-4 h-4 text-gold" />
                       {food}
                     </li>
                   ))}
@@ -438,7 +460,7 @@ const Dashboard = () => {
                 className="glass-card rounded-3xl p-6"
               >
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-secondary to-accent flex items-center justify-center animate-pulse-glow">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-secondary to-gold flex items-center justify-center">
                     <MessageCircle className="w-5 h-5 text-white" />
                   </div>
                   <div>

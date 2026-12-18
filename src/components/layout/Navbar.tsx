@@ -178,17 +178,23 @@ export const Navbar = () => {
           )}
         </div>
 
-        {/* Mobile Menu Button */}
-        <button
-          onClick={() => setIsOpen(!isOpen)}
-          className="lg:hidden p-2"
-        >
-          {isOpen ? (
-            <X className={useHeroStyle ? "text-white" : "text-foreground"} />
-          ) : (
-            <Menu className={useHeroStyle ? "text-white" : "text-foreground"} />
-          )}
-        </button>
+        {/* Mobile Menu Button & Theme Toggle */}
+        <div className="flex lg:hidden items-center gap-1">
+          <ThemeToggle className={useHeroStyle ? "text-white" : ""} />
+          <button
+            type="button"
+            onClick={() => setIsOpen(!isOpen)}
+            aria-label={isOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={isOpen}
+            className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl"
+          >
+            {isOpen ? (
+              <X className={useHeroStyle ? "text-white" : "text-foreground"} />
+            ) : (
+              <Menu className={useHeroStyle ? "text-white" : "text-foreground"} />
+            )}
+          </button>
+        </div>
       </nav>
 
       {/* Mobile Menu */}

@@ -1,11 +1,10 @@
 import React, { useState } from "react";
-import { motion } from "framer-motion";
-import { Sun, CloudRain, Snowflake, Wind, Sparkles, CheckCircle2, AlertTriangle, Calendar, Layers } from "lucide-react";
+import { Sun, CloudRain, Snowflake, Sparkles, CheckCircle2, AlertTriangle, Calendar } from "lucide-react";
 import { seasonalData } from "@/data/knowledge/seasonalData";
-import { SeasonalGuide } from "@/types/knowledge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 export const SeasonalRitucharyaSection: React.FC = () => {
   const [selectedSeasonId, setSelectedSeasonId] = useState<string>("vasanta");
@@ -16,148 +15,132 @@ export const SeasonalRitucharyaSection: React.FC = () => {
     switch (id) {
       case "shishira":
       case "hemanta":
-        return <Snowflake className="w-4 h-4 text-sky-400" />;
+        return <Snowflake className="w-4 h-4 text-sky-500" />;
       case "grishma":
-        return <Sun className="w-4 h-4 text-orange-400" />;
+        return <Sun className="w-4 h-4 text-orange-500" />;
       case "varsha":
-        return <CloudRain className="w-4 h-4 text-teal-400" />;
+        return <CloudRain className="w-4 h-4 text-teal-500" />;
       case "vasanta":
-        return <Sparkles className="w-4 h-4 text-emerald-400" />;
+        return <Sparkles className="w-4 h-4 text-emerald-500" />;
       case "sharad":
       default:
-        return <Sun className="w-4 h-4 text-amber-400" />;
+        return <Sun className="w-4 h-4 text-amber-500" />;
     }
   };
 
   return (
-    <div id="seasonal" className="scroll-mt-24 space-y-8">
-      {/* Header */}
-      <div className="text-center max-w-3xl mx-auto space-y-2">
-        <Badge variant="outline" className="border-secondary/40 text-secondary bg-secondary/10 uppercase tracking-wider text-xs">
-          Circannual Biology & Seasons
-        </Badge>
-        <h2 className="font-display text-2xl md:text-4xl text-foreground font-bold">
-          Seasonal Dietetics & Ritucharya
+    <div id="seasonal" className="scroll-mt-24 space-y-6">
+      <div className="space-y-1">
+        <h2 className="font-display text-2xl md:text-3xl text-foreground font-bold">
+          Seasonal Routines (Ritucharya)
         </h2>
-        <p className="text-muted-foreground text-sm md:text-base leading-relaxed">
-          Nature's external environmental cycles continuously shift internal doshic balance. 
-          Discover the six traditional Indian seasons and how to adjust your diet to prevent seasonal illness.
+        <p className="text-sm text-muted-foreground max-w-2xl">
+          Adjust your meals and daily rhythm to match the six traditional seasons.
         </p>
       </div>
 
-      {/* Season Selector Tabs */}
-      <Tabs
-        value={selectedSeasonId}
-        onValueChange={setSelectedSeasonId}
-        className="w-full space-y-6"
-      >
-        <div className="flex justify-center">
-          <TabsList className="bg-muted/60 p-1 rounded-2xl border border-border/80 h-auto flex-wrap gap-1 justify-center">
-            {seasonalData.map((season) => (
-              <TabsTrigger
-                key={season.id}
-                value={season.id}
-                className="px-3.5 py-2 rounded-xl text-xs font-medium gap-1.5 data-[state=active]:bg-secondary data-[state=active]:text-white transition-all"
-              >
-                {getSeasonIcon(season.id)}
-                <span>{season.season}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+      <Tabs value={selectedSeasonId} onValueChange={setSelectedSeasonId} className="space-y-5">
+        <TabsList className="bg-muted/60 p-1 rounded-xl border border-border/70 h-auto flex-wrap justify-start gap-1">
+          {seasonalData.map((season) => (
+            <TabsTrigger
+              key={season.id}
+              value={season.id}
+              className="px-3.5 py-2 rounded-lg text-xs md:text-sm gap-1.5 min-h-[38px]"
+            >
+              {getSeasonIcon(season.id)}
+              <span>{season.season}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-        {/* Selected Season Card */}
-        <Card className="border border-border/80 shadow-sm backdrop-blur overflow-hidden">
-          <div className="h-2 bg-gradient-to-r from-emerald-600 via-secondary to-amber-600" />
-          <CardHeader className="pb-4">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <Card className="border-border/70 shadow-xs">
+          <CardHeader className="pb-4 border-b border-border/60">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <Badge variant="outline" className="text-xs border-secondary/40 text-secondary">
-                    {currentSeason.englishMonths}
-                  </Badge>
-                </div>
-                <CardTitle className="font-display text-2xl md:text-3xl text-foreground flex items-center gap-2">
+                <CardTitle className="font-display text-2xl text-foreground flex items-center gap-2">
                   {getSeasonIcon(currentSeason.id)}
                   {currentSeason.season} ({currentSeason.sanskritName})
                 </CardTitle>
-                <CardDescription className="text-xs md:text-sm font-medium text-foreground/80 mt-1">
-                  <strong>Dosha Dynamics:</strong> {currentSeason.doshaDynamic}
+                <CardDescription className="text-sm mt-1">
+                  {currentSeason.doshaDynamic}
                 </CardDescription>
               </div>
+              <Badge variant="outline" className="text-xs border-secondary/40 text-secondary self-start sm:self-auto">
+                {currentSeason.englishMonths}
+              </Badge>
             </div>
           </CardHeader>
 
-          <CardContent className="space-y-6">
-            {/* Dietary Guidance Overview */}
-            <div className="p-4 md:p-5 rounded-xl bg-secondary/10 border border-secondary/20 space-y-2 text-xs md:text-sm">
-              <span className="font-semibold text-secondary flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4" /> Traditional Seasonal Dietary Strategy
-              </span>
-              <ul className="space-y-1.5 text-foreground/90">
-                {currentSeason.dietaryGuidance.map((guideline, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-secondary shrink-0 mt-1.5" />
-                    <span>{guideline}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          <CardContent className="p-5 md:p-6 space-y-4">
+            <ul className="space-y-1.5 text-sm text-foreground/90">
+              {currentSeason.dietaryGuidance.map((guideline) => (
+                <li key={guideline} className="flex items-start gap-2.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-secondary shrink-0 mt-2" />
+                  <span>{guideline}</span>
+                </li>
+              ))}
+            </ul>
 
-            {/* Foods to Favor vs Foods to Moderate */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              {/* Foods to Favor */}
-              <div className="p-4 rounded-xl bg-emerald-50/50 dark:bg-card border border-emerald-500/20 dark:border-emerald-700/30 space-y-2">
-                <span className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  Foods to Favor During {currentSeason.season}:
-                </span>
-                <ul className="space-y-1.5 text-muted-foreground">
-                  {currentSeason.foodsToFavor.map((f, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0 mt-1.5" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            <Accordion type="multiple" defaultValue={["favor"]} className="space-y-2.5">
+              <AccordionItem value="favor" className="border border-emerald-500/20 rounded-xl px-4 bg-emerald-500/5">
+                <AccordionTrigger className="hover:no-underline py-3.5 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                  <span className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    Foods to Favor ({currentSeason.foodsToFavor.length})
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent className="pb-4">
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-sm text-muted-foreground">
+                    {currentSeason.foodsToFavor.map((f) => (
+                      <li key={f} className="flex items-start gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 mt-2" />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </AccordionContent>
+              </AccordionItem>
 
-              {/* Foods to Moderate */}
-              <div className="p-4 rounded-xl bg-rose-50/50 dark:bg-rose-900/20 border border-rose-500/20 dark:border-rose-700/30 space-y-2">
-                <span className="font-semibold text-rose-800 dark:text-rose-300 flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                  Foods to Moderate or Avoid:
-                </span>
-                <ul className="space-y-1.5 text-muted-foreground">
-                  {currentSeason.foodsToModerate.map((f, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0 mt-1.5" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+              <AccordionItem value="moderate" className="border border-rose-500/20 rounded-xl px-4 bg-rose-500/5">
+                <AccordionTrigger className="hover:no-underline py-3.5 text-sm font-semibold text-rose-700 dark:text-rose-300">
+                  <span className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    Foods to Moderate ({currentSeason.foodsToModerate.length})
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent className="pb-4">
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-sm text-muted-foreground">
+                    {currentSeason.foodsToModerate.map((f) => (
+                      <li key={f} className="flex items-start gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0 mt-2" />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </AccordionContent>
+              </AccordionItem>
 
-            {/* Lifestyle and Behavioral Guidelines */}
-            <div className="p-4 rounded-xl bg-card border border-border space-y-2 text-xs">
-              <span className="font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Calendar className="w-4 h-4 text-secondary" />
-                Recommended Lifestyle Practices (Vihara) for {currentSeason.season}:
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-muted-foreground">
-                {currentSeason.lifestyleTips.map((tip, idx) => (
-                  <div key={idx} className="p-2.5 rounded-lg bg-muted/40 border border-border/60 flex items-start gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-secondary shrink-0 mt-1.5" />
-                    <span>{tip}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+              <AccordionItem value="lifestyle" className="border border-border/70 rounded-xl px-4">
+                <AccordionTrigger className="hover:no-underline py-3.5 text-sm font-semibold text-foreground">
+                  <span className="flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-secondary shrink-0" />
+                    Lifestyle Practices ({currentSeason.lifestyleTips.length})
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent className="pb-4">
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-muted-foreground">
+                    {currentSeason.lifestyleTips.map((tip) => (
+                      <li key={tip} className="p-2.5 rounded-lg bg-muted/40 border border-border/50">
+                        {tip}
+                      </li>
+                    ))}
+                  </ul>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
           </CardContent>
         </Card>
       </Tabs>
     </div>
   );
 };
-

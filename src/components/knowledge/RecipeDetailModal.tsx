@@ -71,7 +71,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-3xl max-h-[90vh] p-0 overflow-hidden bg-background border-border">
         {/* Banner */}
-        <div className="bg-gradient-to-r from-[#2d241c] via-[#4a3224] to-[#2d241c] text-white p-6 relative">
+        <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 dark:from-zinc-900 dark:via-slate-900 dark:to-zinc-900 border-b border-border/60 text-white p-6 relative">
           <div className="flex items-start justify-between gap-4">
             <div>
               <div className="flex flex-wrap items-center gap-2 mb-2">

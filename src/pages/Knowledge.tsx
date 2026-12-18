@@ -1,17 +1,29 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { motion } from "framer-motion";
-import { 
-  BookOpen, Wind, Flame, Mountain, Leaf, 
-  Brain, Moon, Sun, Sparkles, Compass, Utensils, CheckCircle2, AlertTriangle, Info
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  BookOpen,
+  Wind,
+  Flame,
+  Mountain,
+  Leaf,
+  Brain,
+  Moon,
+  Sun,
+  Utensils,
+  CheckCircle2,
+  AlertTriangle,
+  Info,
+  Sparkles,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/landing/Footer";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { LotusIcon, MandalaIcon } from "@/components/icons/SacredIcons";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { ScrollProgressBar, RevealSection } from "@/components/ui/motion-primitives";
 import { useAuth } from "@/contexts/AuthContext";
 import { fetchLatestUserDosha, UserDoshaRecord } from "@/lib/doshaService";
 import { readGuestCache, GuestDoshaCache } from "@/lib/guestDoshaCache";
@@ -21,7 +33,7 @@ import { recipesData } from "@/data/knowledge/recipesData";
 import { articlesData } from "@/data/knowledge/articlesData";
 
 // Knowledge Components
-import { KnowledgeHero } from "@/components/knowledge/KnowledgeHero";
+import { KnowledgeHero, KnowledgeHubTab } from "@/components/knowledge/KnowledgeHero";
 import { PersonalizedDoshaCard } from "@/components/knowledge/PersonalizedDoshaCard";
 import { DoshaFoodGuideSection } from "@/components/knowledge/DoshaFoodGuideSection";
 import { FoodExplorer } from "@/components/knowledge/FoodExplorer";
@@ -37,177 +49,159 @@ import { FoodDetailModal } from "@/components/knowledge/FoodDetailModal";
 import { RecipeDetailModal } from "@/components/knowledge/RecipeDetailModal";
 import { ArticleReaderModal } from "@/components/knowledge/ArticleReaderModal";
 
-// Classical 3 Doshas details (Preserved and expanded from original page)
 const doshaDetails = {
   vata: {
     name: "Vata",
     element: "Air & Space",
     color: "text-sky-600 dark:text-sky-400",
-    accentColor: "bg-card border-sky-500/20 dark:border-sky-700/30",
+    borderColor: "border-sky-500/25 dark:border-sky-700/30",
+    iconBg: "bg-gradient-to-br from-sky-500 to-blue-600",
     icon: Wind,
     simpleDescription:
-      "Vata is the energy of movement. It governs your breath, circulation, thoughts, and nervous system. When balanced, Vata makes you creative, energetic, and adaptable. When out of balance, it can bring anxiety, dryness, and irregular digestion.",
+      "Vata is the energy of movement—governing breath, circulation, and the nervous system. When balanced, you feel creative and light; when strained, you may notice dryness, worry, or irregular digestion.",
     qualities: ["Laghu (Light)", "Sheeta (Cold)", "Ruksha (Dry)", "Khara (Rough)", "Chala (Mobile)", "Sukshma (Subtle)", "Vishada (Clear)"],
     characteristics: [
-      "Quick, creative, inventive, and imaginative mind",
-      "Fast learner with rapid ideation, but may forget quickly",
-      "Enthusiastic, talkative, and vibrant personality",
-      "Flexible and highly adaptable to new situations",
-      "Light and slender bone structure and body frame",
-      "Tendency toward dry skin, cool extremities, and irregular appetite",
+      "Quick, creative, imaginative mind",
+      "Fast learner with rapid ideation",
+      "Enthusiastic and adaptable to change",
+      "Light, slender body frame",
     ],
     imbalanceSigns: [
-      "Anxiety, excessive worry, and racing thoughts",
-      "Insomnia, light or broken sleep, and restless dreams",
-      "Constipation, intestinal gas, and abdominal bloating",
-      "Dry, cracking skin, brittle nails, and dry hair",
-      "Joint popping, stiffness, or neuromuscular tension",
-      "Difficulty staying focused, scattered energy, and chronic fatigue",
+      "Racing thoughts or restless worry",
+      "Light, broken sleep",
+      "Gas, bloating, or dry constipation",
+      "Dry skin and cold hands or feet",
     ],
     balancingTips: [
-      "Follow a steady, grounding daily routine (Dinacharya)",
-      "Eat warm, freshly cooked, moist, and nourishing foods",
-      "Favor sweet, sour, and salty tastes with healthy unctuous fats (ghee, sesame oil)",
-      "Practice calming, slow yoga and alternate nostril breathing (Nadi Shodhana)",
-      "Keep body warmly dressed and avoid cold, windy drafts",
-      "Prioritize regular sleep before 10:00 PM and warm oil self-massage (Abhyanga)",
+      "Keep a steady daily routine for meals and sleep",
+      "Eat warm, moist, freshly cooked meals with ghee or sesame oil",
+      "Favor sweet, sour, and salty tastes",
+      "Practice gentle grounding yoga and alternate nostril breathing",
     ],
-    bestFoods: ["Basmati rice", "Warm moong dal", "Sweet potatoes", "Ghee", "Sesame oil", "Cooked carrots", "Soaked almonds", "Warm spiced milk"],
-    avoidFoods: ["Dry cold crackers", "Iced drinks", "Large raw salads", "Excessive bitter greens", "Excessive caffeine"],
+    bestFoods: ["Basmati rice", "Warm moong dal", "Sweet potatoes", "Ghee", "Sesame oil", "Cooked carrots", "Soaked almonds"],
+    avoidFoods: ["Dry cold crackers", "Iced drinks", "Large raw salads", "Excess caffeine"],
   },
   pitta: {
     name: "Pitta",
     element: "Fire & Water",
     color: "text-orange-600 dark:text-orange-400",
-    accentColor: "bg-card border-orange-500/20 dark:border-orange-800/30",
+    borderColor: "border-orange-500/25 dark:border-orange-800/30",
+    iconBg: "bg-gradient-to-br from-orange-500 to-amber-600",
     icon: Flame,
     simpleDescription:
-      "Pitta is the energy of transformation. It governs digestion, metabolism, body temperature, and your sharpness of mind. When balanced, Pitta makes you focused, confident, and courageous. When out of balance, it can bring irritability, heartburn, and skin inflammation.",
-    qualities: ["Sasneha (Slightly Oily)", "Tikshna (Sharp)", "Ushna (Hot)", "Laghu (Light)", "Visra (Fleshy odor)", "Sara (Spreading)", "Drava (Liquid)"],
+      "Pitta is the energy of transformation—governing digestion, metabolism, and focus. When balanced, you feel confident and sharp; when elevated, heat shows up as irritability, acidity, or skin redness.",
+    qualities: ["Sasneha (Slightly Oily)", "Tikshna (Sharp)", "Ushna (Hot)", "Laghu (Light)", "Sara (Spreading)", "Drava (Liquid)"],
     characteristics: [
-      "Sharp, penetrating intellect, logical mind, and focused precision",
-      "Natural decisive leadership, courage, and executive capability",
-      "Robust appetite, strong metabolism, and consistent digestion",
-      "Medium athletic build, good muscular symmetry",
-      "Warm body temperature, warm hands, and prone to flushing",
-      "Goal-oriented, ambitious, articulate, and organized",
+      "Sharp, analytical intellect",
+      "Natural leadership and courage",
+      "Strong appetite and steady metabolism",
+      "Medium athletic build with warm body temperature",
     ],
     imbalanceSigns: [
-      "Irritability, impatience, anger, and hypercritical perfectionism",
-      "Acid reflux, heartburn, gastritis, and burning indigestion",
-      "Skin inflammation, rashes, acne, hives, or eczema",
-      "Excessive sweating and sensitivity to heat or midday sun",
-      "Loose, frequent, yellowish bowel movements with burning",
-      "Bloodshot or burning eyes after visual strain",
+      "Irritability, impatience, or perfectionism",
+      "Acid reflux or heartburn",
+      "Skin rashes, flushing, or breakouts",
+      "Excessive sweating in warm weather",
     ],
     balancingTips: [
-      "Stay in cool environments and avoid prolonged midday summer sun",
-      "Eat cooling, fresh, sweet, bitter, and astringent foods",
-      "Embrace pure cow's ghee, coconut oil, cucumbers, and sweet fruits",
-      "Practice moderation, release competitiveness, and enjoy leisure time",
-      "Spend tranquil time in nature, near water bodies, or under evening moonlight",
-      "Practice cooling Sheetali pranayama and gentle moon salutations",
+      "Stay cool and avoid harsh midday sun",
+      "Choose cooling, sweet, bitter, and astringent foods",
+      "Enjoy cow's ghee, coconut, cucumber, and sweet fruits",
+      "Make time for unhurried rest and cooling Sheetali breath",
     ],
-    bestFoods: ["Cucumbers", "Bottle gourd (Lauki)", "Sweet melons", "Fresh coconut", "Pomegranate", "Basmati rice", "Cow's ghee", "Fennel & coriander"],
-    avoidFoods: ["Hot red chilies", "Sour vinegar pickles", "Deep-fried foods", "Excessively fermented foods", "Alcohol and black coffee"],
+    bestFoods: ["Cucumbers", "Bottle gourd (Lauki)", "Sweet melons", "Fresh coconut", "Pomegranate", "Basmati rice", "Cow's ghee"],
+    avoidFoods: ["Hot red chilies", "Sour vinegar pickles", "Deep-fried foods", "Alcohol & black coffee"],
   },
   kapha: {
     name: "Kapha",
     element: "Earth & Water",
     color: "text-emerald-600 dark:text-emerald-400",
-    accentColor: "bg-card border-emerald-500/20 dark:border-emerald-800/30",
+    borderColor: "border-emerald-500/25 dark:border-emerald-800/30",
+    iconBg: "bg-gradient-to-br from-emerald-500 to-teal-700",
     icon: Mountain,
     simpleDescription:
-      "Kapha is the energy of structure and stability. It governs your strength, immunity, joints, and emotional steadiness. When balanced, Kapha makes you calm, loving, and resilient. When out of balance, it can bring sluggishness, congestion, and weight gain.",
-    qualities: ["Guru (Heavy)", "Manda (Slow)", "Sheeta (Cold)", "Snigdha (Unctuous)", "Shlakshna (Smooth)", "Mritsna (Sticky)", "Sthira (Stable)", "Sandra (Dense)"],
+      "Kapha is the energy of structure and stability—governing strength, joints, and immunity. When balanced, you feel calm and steady; when heavy, it can bring congestion, sluggishness, or low energy.",
+    qualities: ["Guru (Heavy)", "Manda (Slow)", "Sheeta (Cold)", "Snigdha (Unctuous)", "Sthira (Stable)", "Sandra (Dense)"],
     characteristics: [
-      "Calm, loving, forgiving, grounded, and loyal disposition",
-      "Strong, sturdy, well-developed bone structure and high endurance",
-      "Excellent long-term memory, steady retention, and emotional poise",
-      "Thick, lustrous hair, large expressive eyes, and soft smooth skin",
-      "Deep, sound sleep and sustained physical stamina",
-      "Graceful, steady movement and stable emotional resilience",
+      "Calm, patient, and supportive nature",
+      "Strong endurance and sturdy build",
+      "Steady long-term memory",
+      "Deep, restful sleep",
     ],
     imbalanceSigns: [
-      "Weight gain, sluggish metabolism, and difficulty waking in the morning",
-      "Sinus congestion, excessive mucus, chest heaviness, and seasonal allergies",
-      "Mental lethargy, apathy, brain fog, and depression",
-      "Possessiveness, greed, stubborn attachment, and resistance to change",
-      "Water retention, swollen feet or fingers, and puffy face",
-      "Sluggish digestion (Manda Agni) and post-meal drowsiness",
+      "Morning sluggishness or weight gain",
+      "Sinus congestion and heavy chest",
+      "Brain fog or low motivation",
+      "Post-meal drowsiness",
     ],
     balancingTips: [
-      "Maintain active physical movement and vigorous cardiovascular workouts",
-      "Eat light, warm, dry, and stimulating meals with abundant spices",
-      "Favor pungent, bitter, and astringent tastes to scrape excess fat (Lekhana)",
-      "Rise early before 6:00 AM and strictly avoid daytime naps",
-      "Embrace spontaneous new experiences, travel, and creative challenges",
-      "Practice dry body brushing (Garshana) and invigorating Kapalabhati breath",
+      "Stay active with brisk daily movement",
+      "Eat light, warm, lightly spiced meals",
+      "Favor pungent, bitter, and astringent tastes",
+      "Wake early and skip daytime naps",
     ],
-    bestFoods: ["Barley (Yava)", "Foxtail millet", "Ginger", "Bitter gourd (Karela)", "Yellow moong dal", "Apples & pears", "Mustard seeds & black pepper"],
-    avoidFoods: ["Heavy dairy sweets", "Deep-fried foods", "Cold iced desserts", "Excess refined sugar", "Heavy late-night dinners"],
+    bestFoods: ["Barley (Yava)", "Foxtail millet", "Ginger", "Bitter gourd (Karela)", "Yellow moong dal", "Apples & pears"],
+    avoidFoods: ["Heavy dairy sweets", "Deep-fried foods", "Iced desserts", "Late-night heavy dinners"],
   },
-};
-
-const doshaIconBg = (key: string) => {
-  switch (key) {
-    case "vata":
-      return "bg-gradient-to-r from-sky-500 to-blue-600";
-    case "pitta":
-      return "bg-gradient-to-r from-orange-500 to-amber-600";
-    case "kapha":
-      return "bg-gradient-to-r from-emerald-500 to-teal-700";
-    default:
-      return "bg-card";
-  }
 };
 
 const ayurvedaPrinciples = [
   {
+    id: "science",
     title: "The Science of Life (Ayurveda)",
     icon: BookOpen,
-    what: "A 5,000-year-old system of natural health from India.",
-    why: "It sees health as harmony between mind, body, senses, and environment — not just the absence of disease.",
-    everyday: "It offers gentle, personal guidance for daily routines, food, and rest that fits your unique body.",
+    summary: "A 5,000-year-old system of natural health rooted in personal balance.",
+    what: "A holistic tradition from India viewing health as harmony between mind, body, and environment.",
+    why: "Rather than one-size-fits-all rules, it adapts to your constitution and season.",
+    everyday: "Simple habits around warm meals, rest, and rhythm keep energy steady.",
   },
   {
-    title: "The Five Elements (Pancha Mahabhutas)",
+    id: "elements",
+    title: "Five Elements (Pancha Mahabhutas)",
     icon: Leaf,
-    what: "Everything in nature is built from Space, Air, Fire, Water, and Earth.",
-    why: "These elements pair up to form the three doshas that shape your body and mind.",
-    everyday: "You can feel them in the warmth of food, the coolness of water, and the steadiness of the ground.",
+    summary: "Space, Air, Fire, Water, and Earth pair up to form the three doshas.",
+    what: "Every food, season, and person expresses a blend of these five natural qualities.",
+    why: "Understanding the qualities (like hot vs. cool, dry vs. moist) makes food choices intuitive.",
+    everyday: "Choose warm soup when feeling cold/dry, or crisp cooling fruit in summer heat.",
   },
   {
+    id: "mind-body",
     title: "Mind-Body Connection",
     icon: Brain,
-    what: "Your thoughts and emotions directly affect your physical health.",
-    why: "Ayurveda treats mental stress and emotional strain as root causes of physical illness.",
-    everyday: "A calm mind supports good digestion, sound sleep, and steady energy.",
+    summary: "Mental calm directly supports healthy digestion and sleep.",
+    what: "Stress, rush, and emotional strain immediately affect gut comfort and immunity.",
+    why: "Ayurveda treats calm awareness and breathwork as core nourishment.",
+    everyday: "Slow down for a few deep breaths before meals so your body digests comfortably.",
   },
   {
+    id: "dinacharya",
     title: "Daily Rhythm (Dinacharya)",
     icon: Sun,
-    what: "Nature moves through 4-hour cycles of Kapha, Pitta, and Vata energy each day.",
-    why: "Aligning meals, activity, and sleep with this natural clock supports digestion and vitality.",
-    everyday: "Simple habits like waking early and eating at regular times keep your rhythm steady.",
+    summary: "Aligning sleep, meals, and activity with natural daylight cycles.",
+    what: "Nature shifts through Kapha, Pitta, and Vata windows every four hours.",
+    why: "Eating your main meal around midday—when digestion peaks—reduces fatigue.",
+    everyday: "Wake consistently, eat warm meals on time, and wind down before 10 PM.",
   },
   {
+    id: "agni",
     title: "Digestive Fire (Agni)",
     icon: Flame,
-    what: "Agni is the digestive fire that breaks down food and absorbs nourishment.",
-    why: "Strong digestion creates energy; weak digestion leaves behind residue (Ama) that weighs you down.",
-    everyday: "Eating warm, freshly cooked meals and avoiding ice-cold drinks keeps your digestion comfortable.",
+    summary: "How cleanly you digest matters just as much as what you eat.",
+    what: "Agni transforms food into energy; weak digestion leaves sluggish residue (Ama).",
+    why: "Strong, steady Agni supports clear thinking, light energy, and resilient immunity.",
+    everyday: "Sip warm water instead of iced drinks and avoid eating before the last meal settles.",
   },
   {
-    title: "Seasonal Routines (Ritucharya)",
+    id: "ritucharya",
+    title: "Seasonal Living (Ritucharya)",
     icon: Moon,
-    what: "Adjust food and daily habits across the six Indian seasons.",
-    why: "Changing with the seasons prevents seasonal imbalance and protects your immunity (Ojas).",
-    everyday: "Favor warming soups in winter and light, hydrating foods in summer.",
+    summary: "Shifting your plate gently as weather turns cold, hot, or humid.",
+    what: "Seasonal habits prevent winter dryness, summer overheating, or spring congestion.",
+    why: "Working with the weather keeps your doshas balanced year-round.",
+    everyday: "Favor stews in winter, hydrating melons in summer, and light spiced foods in spring.",
   },
 ];
 
-// Helper to normalize dosha strings safely
 function normalizeDosha(val: unknown): DoshaType | null {
   if (typeof val !== "string") return null;
   const lower = val.trim().toLowerCase();
@@ -217,53 +211,54 @@ function normalizeDosha(val: unknown): DoshaType | null {
   return null;
 }
 
+const SECTION_TO_HUB: Record<string, { tab: KnowledgeHubTab; sub?: string }> = {
+  fundamentals: { tab: "overview" },
+  doshas: { tab: "overview" },
+  "food-explorer": { tab: "foods", sub: "explorer" },
+  "food-guides": { tab: "foods", sub: "guides" },
+  "six-tastes": { tab: "principles", sub: "tastes" },
+  "agni-digestion": { tab: "principles", sub: "agni" },
+  seasonal: { tab: "principles", sub: "seasons" },
+  "food-combos": { tab: "principles", sub: "combos" },
+  recipes: { tab: "library", sub: "recipes" },
+  "herbs-spices": { tab: "library", sub: "herbs" },
+  articles: { tab: "library", sub: "articles" },
+  faq: { tab: "library", sub: "faq" },
+};
+
 const Knowledge = () => {
   const [searchParams] = useSearchParams();
-  const { user, session, profile, loading: authLoading } = useAuth();
+  const { user, session, profile } = useAuth();
 
-  // Assessment & Personalization State
   const [latestAssessment, setLatestAssessment] = useState<UserDoshaRecord | null>(null);
   const [guestCache, setGuestCache] = useState<GuestDoshaCache | null>(null);
-  const [isCheckingAssessment, setIsCheckingAssessment] = useState(true);
   const [filterByPersonalized, setFilterByPersonalized] = useState(true);
   const hasInitializedTabRef = React.useRef(false);
 
-  // Global UI State
+  // Navigation State
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeSection, setActiveSection] = useState("doshas");
+  const [activeTab, setActiveTab] = useState<KnowledgeHubTab>("overview");
+  const [foodsSubTab, setFoodsSubTab] = useState<"explorer" | "guides">("explorer");
+  const [principlesSubTab, setPrinciplesSubTab] = useState<"tastes" | "agni" | "seasons" | "combos">("tastes");
+  const [librarySubTab, setLibrarySubTab] = useState<"recipes" | "herbs" | "articles" | "faq">("recipes");
   const [selectedDoshaTab, setSelectedDoshaTab] = useState<string>("vata");
 
-  // Direct modal triggers for URL params
+  // Modals
   const [urlFoodModal, setUrlFoodModal] = useState<FoodItem | null>(null);
   const [urlRecipeModal, setUrlRecipeModal] = useState<Recipe | null>(null);
   const [urlArticleModal, setUrlArticleModal] = useState<AyurvedicArticle | null>(null);
 
-  // 1. Fetch Authoritative Assessment
   useEffect(() => {
     let isCurrent = true;
-    setIsCheckingAssessment(true);
-    // Reset assessment state to prevent showing prior-user data during fetch or failure
     setLatestAssessment(null);
     setGuestCache(readGuestCache());
 
     if (user?.id) {
       fetchLatestUserDosha(user.id, session?.access_token)
         .then((record) => {
-          if (isCurrent) {
-            setLatestAssessment(record);
-            setIsCheckingAssessment(false);
-          }
+          if (isCurrent) setLatestAssessment(record);
         })
-        .catch((err) => {
-          console.warn("Could not fetch user assessment:", err);
-          if (isCurrent) {
-            setIsCheckingAssessment(false);
-          }
-        });
-    } else {
-      if (isCurrent) {
-        setIsCheckingAssessment(false);
-      }
+        .catch((err) => console.warn("Could not fetch user assessment:", err));
     }
 
     return () => {
@@ -271,7 +266,6 @@ const Knowledge = () => {
     };
   }, [user?.id, session?.access_token]);
 
-  // Derive User's Dominant & Secondary Dosha without hardcoding Pitta
   const userDoshaInfo = useMemo(() => {
     if (user?.id) {
       const dbDominant = normalizeDosha(latestAssessment?.dominantDosha);
@@ -331,12 +325,8 @@ const Knowledge = () => {
     };
   }, [user?.id, latestAssessment, profile, guestCache]);
 
-  // Set default dosha tab when personalization loads without overwriting URL params or manual selections
   useEffect(() => {
-    const doshaParam = searchParams.get("dosha");
-    if (doshaParam) {
-      return; // Do not overwrite explicit URL parameter
-    }
+    if (searchParams.get("dosha")) return;
     if (
       !hasInitializedTabRef.current &&
       userDoshaInfo.hasAssessment &&
@@ -348,70 +338,56 @@ const Knowledge = () => {
     }
   }, [userDoshaInfo.hasAssessment, userDoshaInfo.dominantDosha, filterByPersonalized, searchParams]);
 
-  // 2. Handle URL Query Parameters (Deep Linking)
+  const jumpToSection = (sectionId: string) => {
+    const mapping = SECTION_TO_HUB[sectionId];
+    if (mapping) {
+      setActiveTab(mapping.tab);
+      if (mapping.tab === "foods" && mapping.sub) setFoodsSubTab(mapping.sub as "explorer" | "guides");
+      if (mapping.tab === "principles" && mapping.sub) setPrinciplesSubTab(mapping.sub as "tastes" | "agni" | "seasons" | "combos");
+      if (mapping.tab === "library" && mapping.sub) setLibrarySubTab(mapping.sub as "recipes" | "herbs" | "articles" | "faq");
+    }
+    setTimeout(() => {
+      const el = document.getElementById(sectionId);
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+  };
+
   useEffect(() => {
-    // Check ?food=
     const foodParam = searchParams.get("food");
     if (foodParam) {
       const found = foodsData.find(
-        (f) =>
-          f.id === foodParam.toLowerCase() ||
-          f.name.toLowerCase() === foodParam.toLowerCase()
+        (f) => f.id === foodParam.toLowerCase() || f.name.toLowerCase() === foodParam.toLowerCase()
       );
       if (found) setUrlFoodModal(found);
     }
 
-    // Check ?recipe=
     const recipeParam = searchParams.get("recipe");
     if (recipeParam) {
       const found = recipesData.find(
-        (r) =>
-          r.id === recipeParam.toLowerCase() ||
-          r.title.toLowerCase().includes(recipeParam.toLowerCase())
+        (r) => r.id === recipeParam.toLowerCase() || r.title.toLowerCase().includes(recipeParam.toLowerCase())
       );
       if (found) setUrlRecipeModal(found);
     }
 
-    // Check ?article=
     const articleParam = searchParams.get("article");
     if (articleParam) {
       const found = articlesData.find(
-        (a) =>
-          a.id === articleParam.toLowerCase() ||
-          a.title.toLowerCase().includes(articleParam.toLowerCase())
+        (a) => a.id === articleParam.toLowerCase() || a.title.toLowerCase().includes(articleParam.toLowerCase())
       );
       if (found) setUrlArticleModal(found);
     }
 
-    // Check ?section=
     const sectionParam = searchParams.get("section");
     if (sectionParam) {
-      setActiveSection(sectionParam);
-      const el = document.getElementById(sectionParam);
-      if (el) {
-        setTimeout(() => {
-          el.scrollIntoView({ behavior: "smooth" });
-        }, 200);
-      }
+      jumpToSection(sectionParam);
     }
 
-    // Check ?dosha=
     const doshaParam = searchParams.get("dosha");
     if (doshaParam && ["vata", "pitta", "kapha"].includes(doshaParam.toLowerCase())) {
       setSelectedDoshaTab(doshaParam.toLowerCase());
     }
   }, [searchParams]);
 
-  // Quick-Jump Navigation Handler
-  const handleSectionClick = (sectionId: string) => {
-    setActiveSection(sectionId);
-    const el = document.getElementById(sectionId);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
-    }
-  };
-
-  // Handler to open Food Modal by exact, partial, plural, or multi-item name
   const handleSelectFoodByName = (foodName: string) => {
     const toSingular = (str: string) => {
       const trimmed = str.trim();
@@ -436,16 +412,9 @@ const Knowledge = () => {
       const hindi = f.hindiName.toLowerCase();
       const sanskrit = f.sanskritName.toLowerCase();
 
-      // 1. Direct or reciprocal substring match on food name
-      if (
-        fNameLower.includes(inputClean) ||
-        inputClean.includes(catClean) ||
-        catClean.includes(inputClean)
-      ) {
+      if (fNameLower.includes(inputClean) || inputClean.includes(catClean) || catClean.includes(inputClean)) {
         return true;
       }
-
-      // 2. Singular / Plural match
       if (
         inputSingular.length > 2 &&
         (catSingular.includes(inputSingular) ||
@@ -455,8 +424,6 @@ const Knowledge = () => {
       ) {
         return true;
       }
-
-      // 3. Multi-item parts match (e.g. "Dates & figs", "Soaked almonds")
       for (const part of inputParts) {
         const partSingular = toSingular(part);
         if (
@@ -468,60 +435,55 @@ const Knowledge = () => {
           return true;
         }
       }
-
-      // 4. Hindi & Sanskrit match
-      if (
+      return (
         hindi.includes(inputClean) ||
         inputClean.includes(hindi) ||
         sanskrit.includes(inputClean) ||
         inputClean.includes(sanskrit)
-      ) {
-        return true;
-      }
-
-      return false;
+      );
     });
 
     if (found) {
       setUrlFoodModal(found);
     } else {
-      // If not in specific catalog foods, filter the explorer
       setSearchQuery(inputClean);
-      handleSectionClick("food-explorer");
+      setActiveTab("foods");
+      setFoodsSubTab("explorer");
     }
   };
 
-  // Handler to open Recipe by ID
   const handleOpenRecipe = (recipeId: string) => {
     const found = recipesData.find((r) => r.id === recipeId);
-    if (found) {
-      setUrlRecipeModal(found);
-    }
+    if (found) setUrlRecipeModal(found);
   };
 
   const displayName = profile?.full_name || user?.email?.split("@")[0] || null;
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <ScrollProgressBar />
       <Navbar />
 
-      <main className="flex-1 pt-24 pb-20">
-        {/* Knowledge Hero with Personalization Banner & Quick Jumps */}
+      <main className="flex-1 pt-20 pb-20">
         <KnowledgeHero
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          activeSection={activeSection}
-          onSectionClick={handleSectionClick}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
           userDosha={userDoshaInfo.dominantDosha}
           secondaryDosha={userDoshaInfo.secondaryDosha}
           hasAssessment={userDoshaInfo.hasAssessment}
           filterByPersonalized={filterByPersonalized}
           onTogglePersonalized={() => setFilterByPersonalized((prev) => !prev)}
           userName={displayName}
+          onSelectFood={(food) => setUrlFoodModal(food)}
+          onSelectRecipe={(recipe) => setUrlRecipeModal(recipe)}
+          onSelectArticle={(article) => setUrlArticleModal(article)}
+          onJumpToSection={jumpToSection}
         />
 
-        <div className="container mx-auto px-4 max-w-6xl space-y-20 mt-4">
-          {/* Personalized Dosha Card (if assessed and personalized mode is on) */}
+        <div className="container mx-auto px-4 max-w-5xl mt-8 space-y-10">
+          {/* Compact Personalized Blueprint */}
           {userDoshaInfo.hasAssessment && userDoshaInfo.dominantDosha && filterByPersonalized && (
             <PersonalizedDoshaCard
               dominantDosha={userDoshaInfo.dominantDosha}
@@ -531,486 +493,392 @@ const Knowledge = () => {
               kaphaPct={userDoshaInfo.kaphaScore}
               onExploreFoodGuide={(dosha) => {
                 setSelectedDoshaTab(dosha);
-                handleSectionClick("food-guides");
+                setActiveTab("foods");
+                setFoodsSubTab("guides");
               }}
               onOpenRecipe={handleOpenRecipe}
             />
           )}
 
-          {/* SECTION 1: AYURVEDIC FUNDAMENTALS */}
-          <motion.section
-            id="fundamentals"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="scroll-mt-24 space-y-6"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-border/60 pb-4">
-              <div>
-                <Badge variant="outline" className="border-secondary/40 text-secondary bg-secondary/10 uppercase tracking-wider text-xs mb-1.5">
-                  Section 1 • Ancient Foundations
-                </Badge>
-                <h2 className="font-display text-2xl md:text-3xl text-foreground font-bold flex items-center gap-2.5">
-                  <BookOpen className="w-6 h-6 text-secondary" />
-                  Foundations of Ayurveda
-                </h2>
-              </div>
-              <p className="text-xs md:text-sm text-muted-foreground max-w-md">
-                Core philosophical pillars governing human balance, natural elements, and vitality.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {ayurvedaPrinciples.map((principle) => (
-                <Card
-                  key={principle.title}
-                  className="border border-border/80 shadow-sm flex flex-col h-full"
-                >
-                  <CardHeader className="pb-4">
-                    <div className="w-12 h-12 rounded-2xl bg-secondary/10 flex items-center justify-center mb-3 text-secondary shadow-sm">
-                      <principle.icon className="w-6 h-6" />
-                    </div>
-                    <CardTitle className="text-lg font-display leading-tight">
-                      {principle.title}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3 pt-0 flex-1">
-                    <div className="space-y-1.5">
-                      <div className="flex items-start gap-2">
-                        <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold shrink-0">
-                          What it is
-                        </span>
-                        <p className="text-sm text-foreground/90 leading-relaxed">{principle.what}</p>
-                      </div>
-                      <div className="flex items-start gap-2">
-                        <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold shrink-0">
-                          Why it matters
-                        </span>
-                        <p className="text-sm text-foreground/90 leading-relaxed">{principle.why}</p>
-                      </div>
-                      <div className="flex items-start gap-2 pt-1">
-                        <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold shrink-0">
-                          In everyday life
-                        </span>
-                        <p className="text-sm text-foreground/90 leading-relaxed">{principle.everyday}</p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </motion.section>
-
-          {/* SECTION 2: UNDERSTANDING THE THREE DOSHAS */}
-          <motion.section
-            id="doshas"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="scroll-mt-24 space-y-6"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-border/60 pb-4">
-              <div>
-                <Badge variant="outline" className="border-secondary/40 text-secondary bg-secondary/10 uppercase tracking-wider text-xs mb-1.5">
-                  Section 2 • Constitutional Bio-Energies
-                </Badge>
-                <h2 className="font-display text-2xl md:text-3xl text-foreground font-bold flex items-center gap-2.5">
-                  <LotusIcon className="w-7 h-7 text-secondary" />
-                  Understanding the Three Doshas
-                </h2>
-              </div>
-              <p className="text-sm md:text-base text-muted-foreground max-w-xl">
-                Vata, Pitta, and Kapha are the three doshas — natural body energies described in Ayurveda.
-                A dosha is simply your unique blend of elements that shapes your digestion, mood, and energy.
-                Learn what each one means, how to recognize balance, and which foods traditionally suit you.
-              </p>
-            </div>
-
-            {/* Plain-language Dosha introduction */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {[
-                {
-                  key: "vata",
-                  name: "Vata",
-                  elements: "Air & Space",
-                  icon: Wind,
-                  color: "text-sky-600 dark:text-sky-400",
-                  bg: "bg-card",
-                  border: "border-sky-500/20 dark:border-sky-700/30",
-                  plain: "The energy of movement — governs breathing, circulation, and the nervous system.",
-                  sign: "When balanced: creative, energetic, and flexible.",
-                },
-                {
-                  key: "pitta",
-                  name: "Pitta",
-                  elements: "Fire & Water",
-                  icon: Flame,
-                  color: "text-orange-600 dark:text-orange-400",
-                  bg: "bg-card",
-                  border: "border-orange-500/20 dark:border-orange-800/30",
-                  plain: "The energy of transformation — governs digestion, metabolism, and body temperature.",
-                  sign: "When balanced: sharp, focused, and confident.",
-                },
-                {
-                  key: "kapha",
-                  name: "Kapha",
-                  elements: "Earth & Water",
-                  icon: Mountain,
-                  color: "text-emerald-600 dark:text-emerald-400",
-                  bg: "bg-card",
-                  border: "border-emerald-500/20 dark:border-emerald-800/30",
-                  plain: "The energy of structure — governs strength, stability, and immunity.",
-                  sign: "When balanced: calm, steady, and loving.",
-                },
-              ].map((d) => (
-                <Card
-                  key={d.key}
-                  className={cn(
-                    "border border-border/80 shadow-sm p-5 md:p-6 flex flex-col h-full",
-                    d.border,
-                    d.bg,
-                  )}
-                >
-                  <div className="flex items-start gap-3 mb-3">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${d.bg} border border-border/60`}>
-                      <d.icon className={`w-5 h-5 ${d.color}`} />
-                    </div>
-                    <div>
-                      <h3 className={`font-display text-xl font-bold ${d.color} leading-tight`}>
-                        {d.name} Dosha
-                      </h3>
-                      <p className="text-xs font-medium text-muted-foreground">{d.elements}</p>
-                    </div>
+          <AnimatePresence mode="wait">
+            {/* TAB 1: OVERVIEW & DOSHAS */}
+            {activeTab === "overview" && (
+              <motion.div
+                key="overview"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22 }}
+                className="space-y-12"
+              >
+                {/* Three Doshas */}
+                <section id="doshas" className="scroll-mt-24 space-y-6">
+                  <div className="space-y-1">
+                    <h2 className="font-display text-2xl md:text-3xl text-foreground font-bold">
+                      The Three Doshas
+                    </h2>
+                    <p className="text-sm text-muted-foreground max-w-2xl">
+                      Select a dosha to explore its qualities, signs of balance, and recommended foods.
+                    </p>
                   </div>
-                  <p className="text-sm text-foreground/90 leading-relaxed mb-3">
-                    {d.plain}
-                  </p>
-                  <p className="text-xs text-muted-foreground leading-relaxed mt-auto">
-                    {d.sign}
-                  </p>
-                </Card>
-              ))}
-            </div>
 
-            <Tabs
-              value={selectedDoshaTab}
-              onValueChange={(val) => {
-                hasInitializedTabRef.current = true;
-                setSelectedDoshaTab(val);
-              }}
-              className="space-y-6"
-            >
-              <TabsList className="bg-muted/60 p-1 rounded-2xl border border-border/80 w-full sm:w-auto justify-start flex-wrap h-auto gap-1">
-                {Object.entries(doshaDetails).map(([key, dosha]) => (
-                  <TabsTrigger
-                    key={key}
-                    value={key}
-                    className="gap-2 px-5 py-2.5 rounded-xl text-xs font-medium data-[state=active]:bg-card transition-all"
+                  <Tabs
+                    value={selectedDoshaTab}
+                    onValueChange={(val) => {
+                      hasInitializedTabRef.current = true;
+                      setSelectedDoshaTab(val);
+                    }}
+                    className="space-y-5"
                   >
-                    <dosha.icon className="w-4 h-4" />
-                    {dosha.name}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
+                    <TabsList className="bg-muted/60 p-1 rounded-xl border border-border/70 h-auto">
+                      {Object.entries(doshaDetails).map(([key, dosha]) => (
+                        <TabsTrigger
+                          key={key}
+                          value={key}
+                          className="gap-2 px-5 py-2.5 rounded-lg text-xs md:text-sm font-medium min-h-[40px]"
+                        >
+                          <dosha.icon className="w-4 h-4" />
+                          {dosha.name}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
 
-              {Object.entries(doshaDetails).map(([key, dosha]) => (
-                <TabsContent key={key} value={key} className="space-y-6 mt-4">
-                  {/* Dosha Header Card: name, elements, simple explanation */}
-                  <Card className={cn("overflow-hidden border border-border/80 shadow-sm", dosha.accentColor)}>
-                    <CardContent className="pt-6 pb-8">
-                      <div className="flex items-start gap-6 md:gap-8 flex-wrap">
-                        <div className="w-16 h-16 md:w-20 md:h-20 rounded-2xl shadow-sm shrink-0 flex items-center justify-center border border-border/60 ${doshaIconBg(key)}">
-                          <dosha.icon className="w-8 h-8 md:w-10 md:h-10 text-white" />
-                        </div>
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2">
-                            <h3 className={`font-display text-2xl md:text-3xl font-bold ${dosha.color} leading-tight`}>
-                              {dosha.name} Dosha
-                            </h3>
-                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${dosha.color} border border-current/40`}>
-                              {dosha.element}
-                            </span>
-                          </div>
-                          <p className="text-sm text-foreground/90 leading-relaxed">
-                            {dosha.simpleDescription}
-                          </p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {/* Traditional characteristics (Sanskrit + English) */}
-                    <Card className="border border-border/80 shadow-sm">
-                      <CardHeader className="pb-3">
-                        <CardTitle className="flex items-center gap-2 text-base font-display">
-                          <BookOpen className="w-5 h-5 text-secondary" />
-                          Traditional Characteristics
-                        </CardTitle>
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mt-1">
-                          Sanskrit term → Plain meaning
-                        </p>
-                      </CardHeader>
-                      <CardContent className="space-y-2 pt-0">
-                        {dosha.qualities.map((quality) => {
-                          const [term, meaning] = quality.split(" (");
-                          return (
-                            <div key={term} className="flex items-start gap-2 text-sm leading-relaxed">
-                              <span className="text-muted-foreground/70 shrink-0">{term}</span>
-                              <span className="text-foreground">
-                                → {meaning?.replace(")", "") || ""}
-                              </span>
+                    {Object.entries(doshaDetails).map(([key, dosha]) => (
+                      <TabsContent key={key} value={key} className="space-y-5 mt-2">
+                        <Card className={`border ${dosha.borderColor} shadow-xs`}>
+                          <CardContent className="p-6 space-y-6">
+                            <div className="flex items-start gap-4 flex-wrap sm:flex-nowrap">
+                              <div className={`w-14 h-14 rounded-2xl shrink-0 flex items-center justify-center shadow-xs ${dosha.iconBg}`}>
+                                <dosha.icon className="w-7 h-7 text-white" />
+                              </div>
+                              <div className="space-y-1.5">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <h3 className={`font-display text-2xl font-bold ${dosha.color}`}>
+                                    {dosha.name} Dosha
+                                  </h3>
+                                  <Badge variant="outline" className="text-xs font-normal">
+                                    {dosha.element}
+                                  </Badge>
+                                </div>
+                                <p className="text-sm md:text-base text-foreground/90 leading-relaxed">
+                                  {dosha.simpleDescription}
+                                </p>
+                              </div>
                             </div>
-                          );
-                        })}
-                      </CardContent>
-                    </Card>
 
-                    {/* What balance looks like */}
-                    <Card className="border border-border/80 shadow-sm bg-card border-emerald-500/20 dark:border-emerald-700/30">
-                      <CardHeader className="pb-3">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2 className="w-5 h-5 text-emerald-400 dark:text-emerald-300" />
-                          <CardTitle className="text-base font-display">When Balanced</CardTitle>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="space-y-2 pt-0">
-                        <ul className="text-sm text-foreground/90 leading-relaxed space-y-2">
-                          {dosha.characteristics.map((char, i) => (
-                            <li key={i} className="flex items-start gap-2.5">
-                              <span className="text-emerald-400 dark:text-emerald-300 shrink-0 mt-0.5">✓</span>
-                              <span>{char}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </CardContent>
-                    </Card>
+                            {/* Progressive disclosure Accordions instead of 6 giant dense cards */}
+                            <Accordion type="multiple" defaultValue={["foods", "tips"]} className="space-y-2.5">
+                              <AccordionItem value="foods" className="border border-border/70 rounded-xl px-4">
+                                <AccordionTrigger className="hover:no-underline py-3.5 text-sm font-semibold">
+                                  <span className="flex items-center gap-2">
+                                    <Utensils className="w-4 h-4 text-secondary" />
+                                    Foods to Favor & Moderate
+                                  </span>
+                                </AccordionTrigger>
+                                <AccordionContent className="pb-4 space-y-4">
+                                  <div>
+                                    <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 block mb-2">
+                                      Traditionally Supportive (click to inspect)
+                                    </span>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {dosha.bestFoods.map((food) => (
+                                        <button
+                                          key={food}
+                                          type="button"
+                                          onClick={() => handleSelectFoodByName(food)}
+                                          className="min-h-[36px] px-3 py-1 rounded-lg text-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 hover:bg-emerald-500/20 transition-colors"
+                                        >
+                                          {food}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  <div>
+                                    <span className="text-xs font-semibold text-rose-700 dark:text-rose-300 block mb-2">
+                                      Best Enjoyed Occasionally
+                                    </span>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {dosha.avoidFoods.map((food) => (
+                                        <span
+                                          key={food}
+                                          className="px-3 py-1 rounded-lg text-sm bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20"
+                                        >
+                                          {food}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </AccordionContent>
+                              </AccordionItem>
 
-                    {/* Signs of imbalance */}
-                    <Card className="border border-border/80 shadow-sm bg-rose-500/10 dark:bg-rose-900/20 border-rose-500/20 dark:border-rose-700/30">
-                      <CardHeader className="pb-3">
-                        <div className="flex items-center gap-2">
-                          <AlertTriangle className="w-5 h-5 text-rose-400 dark:text-rose-300" />
-                          <CardTitle className="text-base font-display">Signs of Imbalance</CardTitle>
-                        </div>
-                        <p className="text-[10px] uppercase tracking-wider text-rose-400 dark:text-rose-300 font-semibold mt-1">
-                          Traditional Ayurvedic descriptions, not a medical diagnosis
-                        </p>
-                      </CardHeader>
-                      <CardContent className="space-y-2 pt-0">
-                        <ul className="text-sm text-foreground/90 leading-relaxed space-y-2">
-                          {dosha.imbalanceSigns.map((sign, i) => (
-                            <li key={i} className="flex items-start gap-2.5">
-                              <span className="text-rose-400 dark:text-rose-300 shrink-0 mt-0.5">!</span>
-                              <span>{sign}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </CardContent>
-                    </Card>
+                              <AccordionItem value="tips" className="border border-border/70 rounded-xl px-4">
+                                <AccordionTrigger className="hover:no-underline py-3.5 text-sm font-semibold">
+                                  <span className="flex items-center gap-2">
+                                    <Sun className="w-4 h-4 text-amber-500" />
+                                    Everyday Balancing Tips
+                                  </span>
+                                </AccordionTrigger>
+                                <AccordionContent className="pb-4">
+                                  <ul className="space-y-2 text-sm text-foreground/90">
+                                    {dosha.balancingTips.map((tip) => (
+                                      <li key={tip} className="flex items-start gap-2.5">
+                                        <span className="text-secondary shrink-0">→</span>
+                                        <span>{tip}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </AccordionContent>
+                              </AccordionItem>
 
-                    {/* Balancing tips */}
-                    <Card className="border border-border/80 shadow-sm bg-card border-amber-500/20 dark:border-amber-700/30">
-                      <CardHeader className="pb-3">
-                        <div className="flex items-center gap-2">
-                          <Sun className="w-5 h-5 text-amber-400 dark:text-amber-300" />
-                          <CardTitle className="text-base font-display">Everyday Balancing Tips</CardTitle>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="space-y-2 pt-0">
-                        <ul className="text-sm text-foreground/90 leading-relaxed space-y-2">
-                          {dosha.balancingTips.map((tip, i) => (
-                            <li key={i} className="flex items-start gap-2.5">
-                              <span className="text-amber-400 dark:text-amber-300 shrink-0 mt-0.5">→</span>
-                              <span>{tip}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </CardContent>
-                    </Card>
+                              <AccordionItem value="balance" className="border border-border/70 rounded-xl px-4">
+                                <AccordionTrigger className="hover:no-underline py-3.5 text-sm font-semibold">
+                                  <span className="flex items-center gap-2">
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                                    When Balanced vs. Signs of Strain
+                                  </span>
+                                </AccordionTrigger>
+                                <AccordionContent className="pb-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                                  <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-2">
+                                    <div className="font-semibold text-emerald-700 dark:text-emerald-300">When Balanced</div>
+                                    <ul className="space-y-1.5 text-muted-foreground">
+                                      {dosha.characteristics.map((c) => (
+                                        <li key={c}>✓ {c}</li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                  <div className="p-3.5 rounded-xl bg-rose-500/5 border border-rose-500/20 space-y-2">
+                                    <div className="font-semibold text-rose-700 dark:text-rose-300">Signs of Imbalance</div>
+                                    <ul className="space-y-1.5 text-muted-foreground">
+                                      {dosha.imbalanceSigns.map((s) => (
+                                        <li key={s}>• {s}</li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                </AccordionContent>
+                              </AccordionItem>
 
-                    {/* Foods to favor */}
-                    <Card className="border border-border/80 shadow-sm">
-                      <CardHeader className="pb-3">
-                        <div className="flex items-center gap-2">
-                          <Utensils className="w-5 h-5 text-secondary" />
-                          <CardTitle className="text-base font-display">Foods to Favor</CardTitle>
-                        </div>
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mt-1">
-                          Traditionally supportive choices
-                        </p>
-                      </CardHeader>
-                      <CardContent className="space-y-3 pt-0">
-                        <div className="flex flex-wrap gap-2">
-                          {dosha.bestFoods.map((food) => (
-                            <button
-                              key={food}
-                              onClick={() => handleSelectFoodByName(food)}
-                              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 dark:bg-card border border-emerald-500/20 dark:border-emerald-700/30 hover:bg-emerald-500/20 dark:hover:bg-emerald-900/20 transition-colors"
-                            >
-                              {food}
-                            </button>
-                          ))}
-                        </div>
-                      </CardContent>
-                    </Card>
+                              <AccordionItem value="qualities" className="border border-border/70 rounded-xl px-4">
+                                <AccordionTrigger className="hover:no-underline py-3.5 text-sm font-semibold">
+                                  <span className="flex items-center gap-2">
+                                    <Sparkles className="w-4 h-4 text-secondary" />
+                                    Classical Qualities (Sanskrit → Meaning)
+                                  </span>
+                                </AccordionTrigger>
+                                <AccordionContent className="pb-4">
+                                  <div className="flex flex-wrap gap-2 text-sm">
+                                    {dosha.qualities.map((q) => (
+                                      <Badge key={q} variant="secondary" className="font-normal text-xs px-3 py-1">
+                                        {q}
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                </AccordionContent>
+                              </AccordionItem>
+                            </Accordion>
+                          </CardContent>
+                        </Card>
+                      </TabsContent>
+                    ))}
+                  </Tabs>
+                </section>
 
-                    {/* Foods to moderate */}
-                    <Card className="border border-border/80 shadow-sm">
-                      <CardHeader className="pb-3">
-                        <div className="flex items-center gap-2">
-                          <AlertTriangle className="w-5 h-5 text-rose-500 dark:text-rose-400" />
-                          <CardTitle className="text-base font-display">Foods to Moderate</CardTitle>
-                        </div>
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mt-1">
-                          Best enjoyed occasionally and in small portions
-                        </p>
-                      </CardHeader>
-                      <CardContent className="space-y-3 pt-0">
-                        <div className="flex flex-wrap gap-2">
-                          {dosha.avoidFoods.map((food) => (
-                            <span key={food} className="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-300 border border-rose-500/20 dark:border-rose-700/30">
-                              {food}
-                            </span>
-                          ))}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </div>
-
-                  {/* Disclaimer */}
-                  <div className="p-4 rounded-xl border border-border/80 bg-muted/50 flex items-start gap-3 text-xs text-muted-foreground leading-relaxed">
-                    <Info className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
-                    <div>
-                      <strong>Traditional perspective only. </strong>
-                      These descriptions come from classical Ayurveda and are shared for educational purposes. They
-                      are not a medical diagnosis and do not replace professional medical advice. If you have a health
-                      condition or concern, consult a qualified healthcare practitioner.
+                {/* Ayurveda Foundations as Clean Expandable Accordions */}
+                <RevealSection>
+                  <section id="fundamentals" className="scroll-mt-24 space-y-5">
+                    <div className="space-y-1">
+                      <h2 className="font-display text-2xl md:text-3xl text-foreground font-bold">
+                        Ayurveda 101: Six Core Pillars
+                      </h2>
+                      <p className="text-sm text-muted-foreground max-w-2xl">
+                        Click any pillar to expand its plain-language meaning and everyday application.
+                      </p>
                     </div>
-                  </div>
-                </TabsContent>
-              ))}
-            </Tabs>
-          </motion.section>
 
-          {/* SECTION 3: DOSHA-SPECIFIC FOOD GUIDE (PHASE 2 - MOST IMPORTANT PART) */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <DoshaFoodGuideSection
-              initialDosha={userDoshaInfo.dominantDosha || "vata"}
-              onSelectFoodByName={handleSelectFoodByName}
-            />
-          </motion.section>
+                    <Accordion type="multiple" className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {ayurvedaPrinciples.map((p) => (
+                        <AccordionItem
+                          key={p.id}
+                          value={p.id}
+                          className="border border-border/70 rounded-2xl px-5 bg-card data-[state=open]:border-secondary/40 transition-colors"
+                        >
+                          <AccordionTrigger className="hover:no-underline py-4 text-left">
+                            <div className="flex items-start gap-3 pr-2">
+                              <div className="w-9 h-9 rounded-xl bg-secondary/10 text-secondary flex items-center justify-center shrink-0 mt-0.5">
+                                <p.icon className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <div className="font-display font-semibold text-base text-foreground">
+                                  {p.title}
+                                </div>
+                                <p className="text-xs text-muted-foreground font-normal mt-0.5">
+                                  {p.summary}
+                                </p>
+                              </div>
+                            </div>
+                          </AccordionTrigger>
+                          <AccordionContent className="pb-4 pl-12 space-y-2 text-sm text-muted-foreground leading-relaxed">
+                            <p><strong className="text-foreground">What it is:</strong> {p.what}</p>
+                            <p><strong className="text-foreground">Why it matters:</strong> {p.why}</p>
+                            <p><strong className="text-foreground">Everyday habit:</strong> {p.everyday}</p>
+                          </AccordionContent>
+                        </AccordionItem>
+                      ))}
+                    </Accordion>
 
-          {/* SECTION 4: INDIVIDUAL FOOD ENCYCLOPEDIA & COMPARISON MATRIX (PHASE 3 & 4) */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <FoodExplorer
-              initialSearch={searchQuery}
-              initialDosha={userDoshaInfo.dominantDosha || undefined}
-            />
-          </motion.section>
+                    <div className="p-4 rounded-xl border border-border/60 bg-muted/40 flex items-start gap-3 text-xs md:text-sm text-muted-foreground">
+                      <Info className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
+                      <p>
+                        <strong>Traditional perspective only.</strong> These educational descriptions do not replace personal medical advice.
+                      </p>
+                    </div>
+                  </section>
+                </RevealSection>
+              </motion.div>
+            )}
 
-          {/* SECTION 5: SIX TASTES (SHAD RASA) (PHASE 6) */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <SixTastesSection />
-          </motion.section>
+            {/* TAB 2: FOODS & DIET GUIDE */}
+            {activeTab === "foods" && (
+              <motion.div
+                key="foods"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22 }}
+                className="space-y-8"
+              >
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/60 border border-border/70">
+                  <Button
+                    variant={foodsSubTab === "explorer" ? "secondary" : "ghost"}
+                    size="sm"
+                    onClick={() => setFoodsSubTab("explorer")}
+                    className="text-xs md:text-sm h-9 px-4 rounded-lg"
+                  >
+                    Food Encyclopedia ({foodsData.length})
+                  </Button>
+                  <Button
+                    variant={foodsSubTab === "guides" ? "secondary" : "ghost"}
+                    size="sm"
+                    onClick={() => setFoodsSubTab("guides")}
+                    className="text-xs md:text-sm h-9 px-4 rounded-lg"
+                  >
+                    Dosha Food Guides
+                  </Button>
+                </div>
 
-          {/* SECTION 6: AYURVEDIC RECIPES & MEAL IDEAS (PHASE 7) */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <RecipeLibrarySection
-              initialDosha={userDoshaInfo.dominantDosha || undefined}
-              initialRecipeId={searchParams.get("recipe") || undefined}
-            />
-          </motion.section>
+                {foodsSubTab === "explorer" ? (
+                  <FoodExplorer
+                    initialSearch={searchQuery}
+                    initialDosha={
+                      filterByPersonalized ? userDoshaInfo.dominantDosha || undefined : undefined
+                    }
+                  />
+                ) : (
+                  <DoshaFoodGuideSection
+                    initialDosha={(selectedDoshaTab as DoshaType) || userDoshaInfo.dominantDosha || "vata"}
+                    onSelectFoodByName={handleSelectFoodByName}
+                  />
+                )}
+              </motion.div>
+            )}
 
-          {/* SECTION 7: HERBS AND SPICES ENCYCLOPEDIA (PHASE 6 & 8) */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <HerbsSpicesSection />
-          </motion.section>
+            {/* TAB 3: TASTES, AGNI & SEASONS */}
+            {activeTab === "principles" && (
+              <motion.div
+                key="principles"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22 }}
+                className="space-y-8"
+              >
+                <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-muted/60 border border-border/70 w-fit">
+                  {[
+                    { id: "tastes", label: "Six Tastes" },
+                    { id: "agni", label: "Agni & Digestion" },
+                    { id: "seasons", label: "Seasons (Ritucharya)" },
+                    { id: "combos", label: "Food Combinations" },
+                  ].map((sub) => (
+                    <Button
+                      key={sub.id}
+                      variant={principlesSubTab === sub.id ? "secondary" : "ghost"}
+                      size="sm"
+                      onClick={() => setPrinciplesSubTab(sub.id as typeof principlesSubTab)}
+                      className="text-xs md:text-sm h-9 px-3.5 rounded-lg"
+                    >
+                      {sub.label}
+                    </Button>
+                  ))}
+                </div>
 
-          {/* SECTION 8: DIGESTION AND AGNI (PHASE 10) */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <AgniAndDigestionSection />
-          </motion.section>
+                {principlesSubTab === "tastes" && <SixTastesSection />}
+                {principlesSubTab === "agni" && <AgniAndDigestionSection />}
+                {principlesSubTab === "seasons" && <SeasonalRitucharyaSection />}
+                {principlesSubTab === "combos" && <FoodCombinationsSection />}
+              </motion.div>
+            )}
 
-          {/* SECTION 9: SEASONAL RITUCHARYA (PHASE 9) */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <SeasonalRitucharyaSection />
-          </motion.section>
+            {/* TAB 4: RECIPES, HERBS & FAQ */}
+            {activeTab === "library" && (
+              <motion.div
+                key="library"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22 }}
+                className="space-y-8"
+              >
+                <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-muted/60 border border-border/70 w-fit">
+                  {[
+                    { id: "recipes", label: "Recipes" },
+                    { id: "herbs", label: "Herbs & Spices" },
+                    { id: "articles", label: "Articles" },
+                    { id: "faq", label: "FAQ" },
+                  ].map((sub) => (
+                    <Button
+                      key={sub.id}
+                      variant={librarySubTab === sub.id ? "secondary" : "ghost"}
+                      size="sm"
+                      onClick={() => setLibrarySubTab(sub.id as typeof librarySubTab)}
+                      className="text-xs md:text-sm h-9 px-3.5 rounded-lg"
+                    >
+                      {sub.label}
+                    </Button>
+                  ))}
+                </div>
 
-          {/* SECTION 10: FOOD COMBINATIONS & VIRUDDHA AHARA (PHASE 11) */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <FoodCombinationsSection />
-          </motion.section>
-
-          {/* SECTION 11: ARTICLES LIBRARY (PHASE 8) */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <ArticlesLibrarySection
-              initialArticleId={searchParams.get("article") || undefined}
-            />
-          </motion.section>
-
-          {/* SECTION 12: FREQUENTLY ASKED QUESTIONS (PHASE 12) */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <KnowledgeFaqSection />
-          </motion.section>
+                {librarySubTab === "recipes" && (
+                  <RecipeLibrarySection
+                    initialDosha={
+                      filterByPersonalized ? userDoshaInfo.dominantDosha || undefined : undefined
+                    }
+                    initialRecipeId={searchParams.get("recipe") || undefined}
+                  />
+                )}
+                {librarySubTab === "herbs" && <HerbsSpicesSection />}
+                {librarySubTab === "articles" && (
+                  <ArticlesLibrarySection
+                    initialArticleId={searchParams.get("article") || undefined}
+                  />
+                )}
+                {librarySubTab === "faq" && <KnowledgeFaqSection />}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </main>
 
       <Footer />
 
-      {/* Direct modals opened via URL query parameters */}
       <FoodDetailModal
         food={urlFoodModal}
         isOpen={Boolean(urlFoodModal)}
         onClose={() => setUrlFoodModal(null)}
       />
-
       <RecipeDetailModal
         recipe={urlRecipeModal}
         isOpen={Boolean(urlRecipeModal)}
         onClose={() => setUrlRecipeModal(null)}
       />
-
       <ArticleReaderModal
         article={urlArticleModal}
         isOpen={Boolean(urlArticleModal)}

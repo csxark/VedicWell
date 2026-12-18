@@ -1,20 +1,20 @@
-import React from "react";
-import { motion } from "framer-motion";
-import { 
-  Sparkles, 
-  Wind, 
-  Flame, 
-  Mountain, 
-  ArrowRight, 
-  CheckCircle2, 
+import React, { useState } from "react";
+import {
+  Sparkles,
+  Wind,
+  Flame,
+  Mountain,
+  CheckCircle2,
   AlertTriangle,
   Utensils,
-  BookOpen
+  BookOpen,
+  ChevronDown,
 } from "lucide-react";
 import { DoshaType } from "@/types/knowledge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 interface PersonalizedDoshaCardProps {
   dominantDosha: DoshaType;
@@ -29,42 +29,39 @@ interface PersonalizedDoshaCardProps {
 const personalizedSummaries = {
   vata: {
     title: "Vata Balancing Blueprint",
-    tagline: "Air & Space — Favor Warmth, Moisture & Grounding Nourishment",
+    tagline: "Favor warmth, moisture, and grounding nourishment.",
     icon: Wind,
-    color: "from-sky-500 to-indigo-600",
     textColor: "text-sky-600 dark:text-sky-400",
-    bgTint: "bg-sky-500/10 dark:bg-card border-sky-500/30 dark:border-sky-700/30",
+    borderTint: "border-sky-500/25 dark:border-sky-700/30",
     favoredFoods: ["Basmati rice", "Sweet potatoes", "Ghee", "Warm moong dal", "Sesame oil", "Cooked carrots"],
     foodsToModerate: ["Raw salads", "Iced drinks", "Dry crackers", "Excessive caffeine"],
     suggestedRecipeId: "vata-moong-khichdi",
-    suggestedRecipeTitle: "Grounding Moong Dal Khichdi with Ghee",
-    quickGuidance: "Because your dominant dosha is Vata, your biological tendency leans toward lightness, dryness, and coldness. Prioritize freshly cooked, warm, soupy meals with generous unctuous fats to ground your nervous system.",
+    quickGuidance:
+      "Because your dominant dosha is Vata, your body leans toward lightness, dryness, and coldness. Prioritize freshly cooked, warm, moist meals with healthy fats to feel steady and energized.",
   },
   pitta: {
     title: "Pitta Balancing Blueprint",
-    tagline: "Fire & Water — Favor Cooling, Refreshing & Moderately Spiced Foods",
+    tagline: "Favor cooling, refreshing, and mildly spiced foods.",
     icon: Flame,
-    color: "from-orange-500 to-amber-600",
     textColor: "text-orange-600 dark:text-orange-400",
-    bgTint: "bg-orange-500/10 dark:bg-card border-orange-500/30 dark:border-orange-800/30",
+    borderTint: "border-orange-500/25 dark:border-orange-800/30",
     favoredFoods: ["Cucumber", "Coconut", "Sweet apples", "Bottle gourd (Lauki)", "Ghee", "Basmati rice"],
     foodsToModerate: ["Chilies & hot peppers", "Sour pickles", "Deep-fried foods", "Excessive alcohol"],
     suggestedRecipeId: "pitta-cooling-khichdi",
-    suggestedRecipeTitle: "Cooling Cilantro & Coconut Khichdi",
-    quickGuidance: "Because your dominant dosha is Pitta, your biological fire burns hot and sharp. Soothe internal heat and prevent acidity by enjoying cooling sweet grains, refreshing gourds, sweet fruits, and mild aromatic spices like coriander and fennel.",
+    quickGuidance:
+      "Because your dominant dosha is Pitta, your metabolic fire burns bright and sharp. Soothe internal heat with cooling grains, sweet ripe fruits, and gentle spices like coriander and fennel.",
   },
   kapha: {
     title: "Kapha Balancing Blueprint",
-    tagline: "Earth & Water — Favor Light, Warm, Stimulating & Dry Foods",
+    tagline: "Favor light, warm, stimulating, and dry foods.",
     icon: Mountain,
-    color: "from-emerald-600 to-teal-700",
     textColor: "text-emerald-600 dark:text-emerald-400",
-    bgTint: "bg-emerald-500/10 dark:bg-card border-emerald-500/30 dark:border-emerald-700/30",
+    borderTint: "border-emerald-500/25 dark:border-emerald-800/30",
     favoredFoods: ["Barley (Yava)", "Foxtail millet", "Ginger", "Bitter gourd", "Yellow moong dal", "Mustard seeds"],
-    foodsToModerate: ["Heavy cold dairy", "Deep-fried snacks", "Excess sweets", "Late night dinners"],
+    foodsToModerate: ["Heavy cold dairy", "Deep-fried snacks", "Excess sweets", "Late-night dinners"],
     suggestedRecipeId: "kapha-millet-khichdi",
-    suggestedRecipeTitle: "Vegetable Millet Khichdi with Mustard Seeds",
-    quickGuidance: "Because your dominant dosha is Kapha, your biological nature is naturally stable, heavy, and moist. Kindle your digestive fire with light grains, abundant warming spices, bitter greens, and lighter dinner portions before sunset.",
+    quickGuidance:
+      "Because your dominant dosha is Kapha, your nature is steady and grounded. Support lightness and metabolism with warm spices, bitter greens, light millets, and earlier dinners.",
   },
 };
 
@@ -77,105 +74,103 @@ export const PersonalizedDoshaCard: React.FC<PersonalizedDoshaCardProps> = ({
   onExploreFoodGuide,
   onOpenRecipe,
 }) => {
+  const [expanded, setExpanded] = useState(false);
   const summary = personalizedSummaries[dominantDosha] || personalizedSummaries.vata;
   const DoshaIcon = summary.icon;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="mb-12"
-    >
-      <Card className={`overflow-hidden border ${summary.bgTint} shadow-sm backdrop-blur relative`}>
-        <div className={`h-2 bg-gradient-to-r ${summary.color}`} />
-        <CardContent className="p-6 md:p-8 space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <Badge className="bg-secondary text-white text-xs gap-1">
-                  <Sparkles className="w-3 h-3" /> Personalized Assessment Match
-                </Badge>
-                {secondaryDosha && (
-                  <Badge variant="outline" className="text-xs">
-                    Dual Constitution: {dominantDosha.toUpperCase()}-{secondaryDosha.toUpperCase()}
-                  </Badge>
-                )}
-                {typeof vataPct === "number" && typeof pittaPct === "number" && typeof kaphaPct === "number" && (
-                  <span className="text-xs text-muted-foreground font-mono">
-                    (V: {vataPct}% | P: {pittaPct}% | K: {kaphaPct}%)
-                  </span>
-                )}
+    <Card className={`border ${summary.borderTint} bg-card/80 shadow-xs`}>
+      <Collapsible open={expanded} onOpenChange={setExpanded}>
+        <CardContent className="p-5 md:p-6 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className={`w-11 h-11 rounded-xl bg-muted/60 flex items-center justify-center shrink-0 ${summary.textColor}`}>
+                <DoshaIcon className="w-5 h-5" />
               </div>
-
-              <h3 className="font-display text-2xl md:text-3xl font-bold text-foreground flex items-center gap-2.5">
-                <div className={`w-9 h-9 rounded-xl bg-card border flex items-center justify-center shrink-0 ${summary.textColor}`}>
-                  <DoshaIcon className="w-5 h-5" />
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge variant="secondary" className="text-xs gap-1">
+                    <Sparkles className="w-3 h-3" /> Your Blueprint
+                  </Badge>
+                  {secondaryDosha && (
+                    <Badge variant="outline" className="text-xs capitalize">
+                      {dominantDosha}-{secondaryDosha}
+                    </Badge>
+                  )}
+                  {typeof vataPct === "number" && typeof pittaPct === "number" && typeof kaphaPct === "number" && (
+                    <span className="text-xs text-muted-foreground">
+                      V {vataPct}% • P {pittaPct}% • K {kaphaPct}%
+                    </span>
+                  )}
                 </div>
-                {summary.title}
-              </h3>
-              <p className="text-xs md:text-sm text-muted-foreground font-medium">
-                {summary.tagline}
-              </p>
+                <h2 className="font-display text-xl md:text-2xl font-bold text-foreground">
+                  {summary.title}
+                </h2>
+                <p className="text-sm text-muted-foreground">{summary.tagline}</p>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
                 onClick={() => onExploreFoodGuide(dominantDosha)}
-                className="bg-secondary hover:bg-secondary/90 text-white text-xs gap-1.5"
+                className="text-xs gap-1.5 h-9"
               >
                 <Utensils className="w-3.5 h-3.5" />
-                Open {dominantDosha.toUpperCase()} Food Guide
+                Food Guide
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => onOpenRecipe(summary.suggestedRecipeId)}
-                className="text-xs gap-1.5 border-border"
+                className="text-xs gap-1.5 h-9"
               >
                 <BookOpen className="w-3.5 h-3.5 text-secondary" />
-                View Suggested Recipe
+                Suggested Recipe
               </Button>
+              <CollapsibleTrigger asChild>
+                <Button variant="ghost" size="sm" className="text-xs gap-1 h-9 text-muted-foreground">
+                  {expanded ? "Hide Details" : "Quick Tips"}
+                  <ChevronDown className={`w-4 h-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
+                </Button>
+              </CollapsibleTrigger>
             </div>
           </div>
 
-          <p className="text-xs md:text-sm text-foreground/90 leading-relaxed bg-background/60 p-4 rounded-xl border border-border/60">
-            {summary.quickGuidance}
-          </p>
+          <CollapsibleContent className="space-y-4 pt-3 border-t border-border/60">
+            <p className="text-sm text-foreground/90 leading-relaxed">{summary.quickGuidance}</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-2">
+                <span className="font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 text-xs uppercase tracking-wider">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  Favor
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {summary.favoredFoods.map((f) => (
+                    <Badge key={f} variant="outline" className="bg-background text-xs font-normal">
+                      {f}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
 
-          {/* Quick Favored & Moderated Chips */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="p-3.5 rounded-xl bg-emerald-50/50 dark:bg-card border border-emerald-500/25 dark:border-emerald-700/30">
-              <span className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5 mb-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                Top Ingredients to Favor for You:
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {summary.favoredFoods.map((f, i) => (
-                  <Badge key={i} variant="outline" className="bg-background/80 text-foreground border-emerald-500/20 dark:border-emerald-700/30 text-xs">
-                    {f}
-                  </Badge>
-                ))}
+              <div className="p-3.5 rounded-xl bg-rose-500/5 border border-rose-500/20 space-y-2">
+                <span className="font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1.5 text-xs uppercase tracking-wider">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  Moderate
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {summary.foodsToModerate.map((f) => (
+                    <Badge key={f} variant="outline" className="bg-background text-xs font-normal">
+                      {f}
+                    </Badge>
+                  ))}
+                </div>
               </div>
             </div>
-
-            <div className="p-3.5 rounded-xl bg-rose-50/50 dark:bg-rose-900/20 border border-rose-500/25 dark:border-rose-700/30">
-              <span className="font-semibold text-rose-800 dark:text-rose-300 flex items-center gap-1.5 mb-2">
-                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                Ingredients to Moderate for You:
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {summary.foodsToModerate.map((f, i) => (
-                  <Badge key={i} variant="outline" className="bg-background/80 text-foreground border-rose-500/20 dark:border-rose-700/30 text-xs">
-                    {f}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          </div>
+          </CollapsibleContent>
         </CardContent>
-      </Card>
-    </motion.div>
+      </Collapsible>
+    </Card>
   );
 };
-

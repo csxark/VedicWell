@@ -523,7 +523,7 @@ const Assessment = () => {
               className="glass-card rounded-3xl p-8 md:p-10 relative"
             >
               {/* Mandala decoration */}
-              <div className="absolute top-4 right-4 text-accent/10">
+              <div className="absolute top-4 right-4 text-gold/15">
                 <MandalaIcon className="w-20 h-20" />
               </div>
 

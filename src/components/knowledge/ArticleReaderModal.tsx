@@ -46,7 +46,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-4xl max-h-[92vh] p-0 overflow-hidden bg-background border-border">
         {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-800 via-teal-900 to-amber-900 dark:from-[#2d241c] dark:via-[#4a3224] dark:to-[#2d241c] text-white p-6 md:p-8 relative">
+        <div className="bg-gradient-to-r from-emerald-900 via-teal-950 to-slate-900 dark:from-zinc-900 dark:via-slate-900 dark:to-zinc-900 border-b border-border/60 text-white p-6 md:p-8 relative">
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2 mb-3">
               <Badge variant="outline" className="border-white/30 text-white bg-white/10 uppercase tracking-wider text-xs">
